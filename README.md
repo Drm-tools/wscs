@@ -3,7 +3,7 @@ BBC World Service Content Server
 
 `mdigen` builds a DRM multiplex (FAC, SDC and the MSC streams: audio, text messages, data) from an
 XML description and sends it as MDI (DCP/AF packets, ETSI TS 102 820 and TS 102 821) over UDP or to
-a file. A DRM modulator takes it from there: Dream (<https://github.com/rafael2k/dream>, `main`)
+a file. A DRM modulator takes it from there: Dream (<https://github.com/Drm-tools/dream>, `main`)
 with `--mdiin`. Dream can also decode the MDI directly, without a modulator, with `--rsiin`.
 
 What is new in this fork, all tested with Dream `main`:

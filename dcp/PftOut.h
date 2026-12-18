@@ -23,6 +23,7 @@
 \******************************************************************************/
 
 #ifndef _PFT_H
+#include <cstdint>
 #define _PFT_H
 
 #include <persist.h>
@@ -44,6 +45,7 @@ public:
   PftOut();
   virtual ~PftOut();
   virtual void GetParams(xmlNodePtr n){};
+  using Persist::ReConfigure; // keep the xmlNodePtr overload visible
   virtual void ReConfigure(std::map<std::string,std::string>& config);
   virtual void config(std::map<std::string,std::string>& config);
   void makePFTheader(
@@ -75,6 +77,7 @@ public:
   int m_expected_packet_losses;
   CRSCodePFT code;
   virtual int makePFT(const std::vector<uint8_t>& afpacket, std::vector<uint8_t>& out, size_t &packet_bytesize);
+  using PftOut::ReConfigure;
   virtual void ReConfigure(std::map<std::string,std::string>& config);
   virtual void config(std::map<std::string,std::string>& config);
 };

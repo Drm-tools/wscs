@@ -23,6 +23,7 @@
 \******************************************************************************/
 
 #ifndef _DCPOUT_H
+#include <cstdint>
 #define _DCPOUT_H
 #include <persist.h>
 #include <libxml/xmlwriter.h>
@@ -38,6 +39,7 @@ public:
     DcpOut& operator=(const DcpOut&);
     DcpOut();
     virtual ~DcpOut();
+    using Persist::ReConfigure; // keep the xmlNodePtr overload visible
     virtual void ReConfigure(const std::string& uri);
     virtual void ReConfigure(std::map<std::string,std::string>& config);
     virtual bool setParam(const char *param, const char *value);

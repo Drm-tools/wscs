@@ -23,6 +23,7 @@
 \******************************************************************************/
 
 #ifndef _PLATFORM_H
+#include <cstdint>
 #define _PLATFORM_H
 
 #ifndef WIN32
@@ -61,8 +62,12 @@ typedef unsigned long in_addr_t;
 //#include <netinet/in.h>
 //#include <arpa/inet.h>
 typedef int SOCKET;
+#ifndef SOCKET_ERROR
 #define SOCKET_ERROR (-1)
+#endif
+#ifndef INVALID_SOCKET
 #define INVALID_SOCKET (-1)
+#endif
 #endif
 
 // from WSPiApi.h

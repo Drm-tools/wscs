@@ -4,9 +4,10 @@ permissions:
   packages: write
 on:
   push:
-    branches: [ main ]
+    branches: [ main, rafael2k-main ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, rafael2k-main ]
+  workflow_dispatch:
                               
 jobs:
   build:
@@ -18,18 +19,22 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
+      with:
+        submodules: recursive
 
     - name: Install dependencies (Ubuntu)
       if: matrix.os == 'ubuntu-latest'
       run: |
         sudo apt update
-        sudo apt install -y libasound2-dev libfdk-aac-dev zlib1g-dev libpcap-dev libxml2-dev libpcap-dev libsndfile1-dev
+        sudo apt install -y cmake libasound2-dev zlib1g-dev libpcap-dev libxml2-dev libsndfile1-dev libsamplerate0-dev
     - name: Build
       run: |
-        make
+        make -j4
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
-        name: dream-${{ matrix.os }}
-        path: dream
+        name: mdigen-${{ matrix.os }}
+        path: |
+          mdigen/mdigen
+          fdk-aac/NOTICE

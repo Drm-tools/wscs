@@ -1,4 +1,4 @@
 [submodule "fdk-aac"]
 	path = fdk-aac
-	url = https://github.com/rafael2k/fdk-aac.git
-	branch = master
+	url = https://github.com/Drm-tools/fdk-aac_drm.git
+	branch = main

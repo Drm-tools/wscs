@@ -1,6 +1,6 @@
 /******************************************************************************\
  * xHE-AAC (USAC) encoding for DRM with the fdk-xhe-aac library of the fdk-aac fork
- * (https://github.com/rafael2k/fdk-aac).
+ * (https://github.com/Drm-tools/fdk-aac_drm).
  *
  * The library produces plain MPEG-D USAC access units plus an AudioSpecificConfig.
  * DRM (ETSI ES 201 980 clause 5.3) needs a different packaging, so this

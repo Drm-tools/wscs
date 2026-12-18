@@ -5,7 +5,7 @@
  * Author(s):  Julian Cable
  *
  * Live DRM audio encoder service component, using the DRM object types of the
- * fdk-aac fork (https://github.com/rafael2k/fdk-aac): DRM AAC, HE-AAC (SBR) and
+ * fdk-aac fork (https://github.com/Drm-tools/fdk-aac_drm): DRM AAC, HE-AAC (SBR) and
  * HE-AAC v2 (parametric stereo), and xHE-AAC (USAC, audio_coding 3, 48 kHz). The DRM audio super frame (frame borders,
  * higher protected part, CRCs, lower protected part) is built here.
  *

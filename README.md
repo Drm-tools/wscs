@@ -41,7 +41,7 @@ Relative paths, in `mdigen.conf` and in the services file, are taken from the cu
 ## Live audio encoding (FDKAudioSCE, implementor `fdk`)
 
 `mdigen` encodes DRM AAC, HE-AAC (SBR) and HE-AAC v2 (parametric stereo) itself with the DRM object
-types of the fdk-aac fork <https://github.com/rafael2k/fdk-aac> (the plain upstream fdk-aac has no
+types of the fdk-aac fork <https://github.com/Drm-tools/fdk-aac_drm> (the plain upstream fdk-aac has no
 DRM encoder). xHE-AAC (USAC, `audio_coding` 3) uses the fdk-xhe-aac library of the same fork.
 In the audio component:
 
@@ -113,7 +113,7 @@ To check a multiplex without a modulator, write it to a file and decode it with
 Dependencies (Debian names): `cmake libxml2-dev zlib1g-dev libpcap-dev libsndfile1-dev
 libsamplerate0-dev libasound2-dev`.
 
-The fdk-aac fork <https://github.com/rafael2k/fdk-aac> (`master`: the DRM AAC / HE-AAC encoder in
+The fdk-aac fork <https://github.com/Drm-tools/fdk-aac_drm> (`main`: the DRM AAC / HE-AAC encoder in
 libfdk-aac, the xHE-AAC encoder in libfdk-xhe-aac) is a git submodule in `fdk-aac/`, the same code
 Dream vendors in `libs/fdk-aac`. Clone with it and build everything:
 
@@ -124,7 +124,7 @@ Dream vendors in `libs/fdk-aac`. Clone with it and build everything:
 `fdk-aac-build/prefix`, then the library directories, then `mdigen/mdigen`, linked statically
 against it. To use a fork installed elsewhere instead: `make FDK_PREFIX=/usr/local` (or
 `make -C mdigen mdigen FDK_PREFIX=...` once the library directories are built).
-`git submodule update --remote fdk-aac` moves the submodule to the fork's latest `master`.
+`git submodule update --remote fdk-aac` moves the submodule to the fork's latest `main`.
 
 Licence: fdk-aac is under the Fraunhofer FDK AAC licence (`fdk-aac/NOTICE`), which is not GPL
 compatible for binary distribution and gives no patent licence.

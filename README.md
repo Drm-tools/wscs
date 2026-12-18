@@ -117,7 +117,7 @@ The fdk-aac fork <https://github.com/Drm-tools/fdk-aac_drm> (`main`: the DRM AAC
 libfdk-aac, the xHE-AAC encoder in libfdk-xhe-aac) is a git submodule in `fdk-aac/`, the same code
 Dream vendors in `libs/fdk-aac`. Clone with it and build everything:
 
-    git clone --recurse-submodules https://github.com/rafael2k/wscs.git
+    git clone -b rafael2k-main --recurse-submodules https://github.com/Drm-tools/wscs.git
     cd wscs && make -j4
 
 (in an existing clone: `git submodule update --init`). `make` builds fdk-aac static with cmake into

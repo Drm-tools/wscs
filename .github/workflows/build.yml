@@ -4,9 +4,9 @@ permissions:
   packages: write
 on:
   push:
-    branches: [ main ]
+    branches: [ main, rafael2k-main ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, rafael2k-main ]
   workflow_dispatch:
                               
 jobs:

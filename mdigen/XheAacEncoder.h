@@ -9,7 +9,7 @@
  *    (audio pre-roll, uniDRC) from the start of every access unit,
  *  - adds the audio frame CRC and builds the audio super frame.
  * Derived from the Dream transmitter (src/sourcedecoders/xhe_aac_codec.cpp and
- * src/MSC/xheaacsuperframeenc.cpp, https://github.com/Drm-tools/dream, main).
+ * src/MSC/xheaacsuperframeenc.cpp, https://github.com/Drm-tools/dream/tree/rafael2k-main, branch rafael2k-main).
  *
  * This program is free software; you can redistribute it and/or modify it under
  * the terms of the GNU General Public License as published by the Free Software

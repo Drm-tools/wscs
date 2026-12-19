@@ -47,6 +47,13 @@ FDK_STAMP =
 endif
 export FDK_PREFIX
 
+# make SANITIZE=address: memory errors and leaks are reported (AddressSanitizer with
+# LeakSanitizer). Run make clean first when changing it. See tests/leaks.sh.
+ifneq ($(SANITIZE),)
+SANFLAGS = -fsanitize=$(SANITIZE) -fno-omit-frame-pointer -O1
+endif
+export SANFLAGS
+
 all: $(BUILDDIRS)
 $(DIRS): $(BUILDDIRS)
 $(BUILDDIRS):

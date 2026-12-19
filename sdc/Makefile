@@ -16,6 +16,8 @@ STATIC  = libsdc.a
 BIN = 
 CXXFLAGS = $(CXXINCS) -Werror -Wall -g3 -Wshadow -Weffc++ -Wsign-promo -Wcomment -std=c++11
 CFLAGS = $(INCS)   -Wall -g3
+CXXFLAGS += $(SANFLAGS)
+CFLAGS += $(SANFLAGS)
 RM = rm -f
 
 .PHONY: all all-before all-after clean clean-custom

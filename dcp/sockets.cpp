@@ -534,7 +534,11 @@ void file_socket::send(const vector<uint8_t>& packet, size_t start, size_t count
         pcap_dump((u_char*)fp, &hdr, (u_char*)&out.data()[0]+start);
         pcap_dump_flush(fp);
     } else {
-        ::write(handle, p, n);
+        ssize_t written = ::write(handle, p, n);
+        if(written < 0)
+            cerr << "cannot write to the MDI file: " << strerror(errno) << endl;
+        else if(size_t(written) != n)
+            cerr << "MDI file: only " << written << " of " << n << " bytes written" << endl;
         ::fsync(handle);
     }
 }

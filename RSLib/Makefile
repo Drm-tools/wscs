@@ -14,6 +14,8 @@ CXXINCS =
 BIN  = librs.a
 CFLAGS = $(INCS)  
 CXXFLAGS = $(CXXINCS)  -Werror -Wall -g3 -Wshadow -Weffc++ -Wsign-promo -Wcomment -std=c++11 
+CXXFLAGS += $(SANFLAGS)
+CFLAGS += $(SANFLAGS)
 RM = rm -f
 
 .PHONY: all all-before all-after clean clean-custom

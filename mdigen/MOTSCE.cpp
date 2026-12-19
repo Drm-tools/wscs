@@ -139,7 +139,7 @@ void MOTSCE::GetParams(xmlNodePtr n)
                     for(xmlNodePtr d=c->children; d; d=d->next) {
                         if(d->type==XML_ELEMENT_NODE) {
                             if(!xmlStrcmp(d->name, BAD_CAST "profile")) {
-                                int profile;
+                                int profile = 0;
                                 string index;
                                 for(xmlNodePtr e=d->children; e; e=e->next) {
                                     if(e->type==XML_ELEMENT_NODE) {

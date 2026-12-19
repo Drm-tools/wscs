@@ -131,3 +131,12 @@ compatible for binary distribution and gives no patent licence.
 
 The CI build (GitHub Actions, Ubuntu) keeps the binary as the `mdigen-ubuntu-latest` artifact of
 each run, with fdk-aac's `NOTICE`.
+
+## Memory errors and leaks
+
+    make clean && make -j4 SANITIZE=address && tests/leaks.sh
+
+builds `mdigen` with AddressSanitizer and LeakSanitizer and runs the four examples for a minute,
+changing slides and reading the configuration again meanwhile. It fails on any memory error or leak,
+and CI runs it on every push. The sanitizers are for tests only: run `make clean` and `make` again
+for the `mdigen` to use on air.

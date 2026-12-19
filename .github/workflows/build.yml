@@ -38,3 +38,33 @@ jobs:
         path: |
           mdigen/mdigen
           fdk-aac/NOTICE
+
+  # memory errors and leaks: mdigen with AddressSanitizer and LeakSanitizer on the examples
+  leaks:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+
+    - name: Install dependencies
+      run: |
+        sudo apt update
+        sudo apt install -y cmake libasound2-dev zlib1g-dev libpcap-dev libxml2-dev libsndfile1-dev libsamplerate0-dev
+
+    - name: Build with the sanitizers
+      run: |
+        make -j4 SANITIZE=address
+
+    - name: Run the examples
+      run: |
+        tests/leaks.sh
+
+    - name: Keep the logs of a failure
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: leaks-logs
+        path: tests/leaks-out/*/log

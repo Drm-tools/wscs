@@ -135,8 +135,7 @@ void MonitoredFile::close()
 {
     if(fd>0)
     {
-        lockf(fd, F_ULOCK, 0);
-        ::close(fd);
+        ::close(fd); // releases the lock too
     }
 }
 

@@ -23,6 +23,8 @@
 \******************************************************************************/
 
 #include "Cfg.h"
+#include <cstdio>
+#include <iostream>
 
 Cfg::Cfg():Persist(), config_file(), m_stdout(), m_stderr(),
     utco(-1), max_frames(-1), initial_reconfiguration_index(-1)
@@ -46,11 +48,13 @@ void Cfg::GetParams(xmlNodePtr n)
     }
     if(xmlStrEqual(n->name, BAD_CAST "stdout")) {
         m_stdout = v;
-        freopen(m_stdout.c_str(), "a", stdout);
+        if(freopen(m_stdout.c_str(), "a", stdout) == NULL)
+            std::cerr << "cannot open " << m_stdout << " for stdout" << std::endl;
     }
     if(xmlStrEqual(n->name, BAD_CAST "stderr")) {
         m_stderr = v;
-        freopen(m_stderr.c_str(), "a", stderr);
+        if(freopen(m_stderr.c_str(), "a", stderr) == NULL)
+            std::cout << "cannot open " << m_stderr << " for stderr" << std::endl;
     }
 }
 

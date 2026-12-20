@@ -29,11 +29,11 @@
 using namespace std;
 using namespace JML;
 
-static void createJML(JMLObjectCollection& carousel, const string& sometext)
+static void createTestJML(JMLObjectCollection& carousel)
 {
     carousel.add(JMLObject(1, "Business", "it's all going pear shaped"));
     carousel.add(JMLObject(2, "Sports", "Rain stopped play"));
-    carousel.add(JMLObject(3, "Entertainment", sometext));
+    carousel.add(JMLObject(3, "Entertainment", "Avengers movie in works"));
     carousel.add(JMLObject(4, "Science", "CERN makes black hole"));
     vector<Link> link;
 
@@ -65,7 +65,11 @@ void JMLSCE::ReConfigure(const ServiceComponent& config)
     dge.Configure(true, false, false);
     packet_encoder.ReConfigure(config);
     JMLObjectCollection carousel;
-    createJML(carousel, "Avengers movie in works");
+    if (config.source_selector == "") {
+        createTestJML(carousel);
+    } else {
+        // TODO
+    }
     data_unit.resize(carousel.size());
     for(size_t i=0; i<carousel.size(); i++)
     {

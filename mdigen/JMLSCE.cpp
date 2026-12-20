@@ -25,6 +25,7 @@
 #include "JMLSCE.h"
 #include "JML.h"
 #include "timestamp.h"
+#include "iostream"
 
 using namespace std;
 using namespace JML;
@@ -68,7 +69,7 @@ void JMLSCE::ReConfigure(const ServiceComponent& config)
     if (config.source_selector == "") {
         createTestJML(carousel);
     } else {
-        // TODO
+        cerr << "jml source " << config.source_selector << endl;
     }
     data_unit.resize(carousel.size());
     for(size_t i=0; i<carousel.size(); i++)

@@ -51,3 +51,9 @@ svn_version.cpp: $(SRC) $(HDR)
 
 install: mdigen
 	cp $^ $(DESTDIR)/usr/bin
+
+.PHONY: check-packet-file
+check-packet-file: ../tests/packet-file.cpp PacketFileSCE.o PacketSCE.o packetencoder.o
+	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	$(CPP) $(CXXFLAGS) $^ -o "$$dir/check" $(LIBS) -lcommon; \
+	cd "$$dir"; ./check

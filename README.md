@@ -84,12 +84,28 @@ makes it programme associated data (the slideshow of that audio service); a serv
 - **Journaline** (ETSI TS 102 979): `implementor="JML"`, `application_domain` 1, `application_data`
   `044A00000000`. It sends a fixed demonstration carousel of five news pages built into `mdigen`
   (`JMLSCE.cpp`); `source_selector` must be present but is not read yet.
+- **Live Journaline from RSS**: in `examples/services-slideshow-example.xml`, set the news
+  component to `implementor="PacketFile"` and its `source_selector` to the absolute path of
+  `news.pkt`. Keep the Journaline application data and data unit indicator. From the
+  [RSS2JML](https://github.com/Drm-tools/RSS2JML) directory, run the following command
+  each time the feed changes, using the same state file to track object revisions.
+
+      python3 rss_jml.py wscs feed.xml /path/to/news.pkt --state news.json \
+          --packet-length 94 --packet-id 1 --no-wordbreaks --no-intro
+
+  Match the stream's payload length and zero-based component index (1 after the slideshow,
+  0 for Journaline alone). Publish the file by atomic replacement, as RSS2JML does.
+  On Linux, mdigen watches the parent directory with inotify. If the watch is unavailable,
+  it checks file metadata once per second while serving packets. It checks the packet
+  length, ID, padding size, CRC and data unit boundaries before switching at the end of
+  the current carousel. Missing or malformed files leave the last valid carousel playing.
+  Allow memory for both the current and incoming packet files. No restart is required.
 
 In Dream, the slideshow is under View, Multimedia Dialog (Alt+U), and Journaline opens when its
 service is selected. Dream hands each slide to the viewer only once, so open the viewer before the
 slides come in.
 
-The other implementors in `BBCSceFactory.cpp` (`TextFile`, `DUFile`, `PacketFile`, `TimedText`,
+The other implementors in `BBCSceFactory.cpp` (`TextFile`, `DUFile`, `TimedText`,
 `TickerText`, `udpText`, `CTAudioFile`, `CTAudioMem`) come from the BBC code and have not been tested
 here.
 

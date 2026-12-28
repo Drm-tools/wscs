@@ -26,19 +26,31 @@
 #include <cstdint>
 #define _PACKETFILESCE_H
 
+#include <chrono>
 #include <fstream>
+#include <sys/stat.h>
 #include "PacketSCE.h"
 
 class PacketFileSCE : public PacketSCE
 {
 public:
-    PacketFileSCE():PacketSCE(),open(false){}
-	virtual void NextFrame(std::vector<uint8_t>& buf, size_t max, double stoptime=0);
-    virtual void ReConfigure(const ServiceComponent&);
+    ~PacketFileSCE() override;
+    void NextFrame(std::vector<uint8_t>& buf, size_t max, double stoptime=0) override;
+    void ReConfigure(const ServiceComponent&) override;
 
-protected:
-    
-    std::fstream file;
-    bool open;
+private:
+    void stopWatching();
+    bool changed();
+    void startRead();
+    void readBatch();
+    bool validPacket(const uint8_t* packet) const;
+
+    int notify = -1;
+    std::string filename;
+    std::chrono::steady_clock::time_point nextPoll;
+    struct stat seen = {};
+    std::ifstream input;
+    std::vector<uint8_t> active, pending;
+    size_t position = 0;
 };
 #endif

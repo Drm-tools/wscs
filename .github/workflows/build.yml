@@ -31,6 +31,9 @@ jobs:
       run: |
         make -j4
 
+    - name: Test live packet file updates
+      run: make -C mdigen check-packet-file
+
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:

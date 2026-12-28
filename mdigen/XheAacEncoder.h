@@ -51,12 +51,12 @@ public:
     ~XheEncoder();
     /* Open the encoder for a super frame of superFrameBytes. Returns the xHEAACStaticConfig()
        for the SDC audio entity. */
-    bool Start(int channels, int superFrameBytes, std::vector<uint8_t>& staticConfig);
+    bool Start(int channels, int superFrameBytes, std::vector<uint8_t>& staticConfig, bool modeE = false);
     /* Feed interleaved 16 bit samples at 48 kHz, returns the access units which are ready */
     bool Process(const int16_t* pcm, size_t numInterleaved, std::vector<std::vector<uint8_t> >& frames);
     void Close();
     /* Just the static config for this channel count and super frame size, nothing is kept open */
-    static bool StaticConfig(int channels, int superFrameBytes, std::vector<uint8_t>& staticConfig);
+    static bool StaticConfig(int channels, int superFrameBytes, std::vector<uint8_t>& staticConfig, bool modeE = false);
 private:
     bool OpenEncoder(int channels, int iBitRate, int& iFrameSamples, std::vector<uint8_t>& asc, unsigned& ascBits);
     bool OpenEncoderAtOrBelow(int channels, int& iBitRate, int iStep, int& iFrameSamples, std::vector<uint8_t>& asc, unsigned& ascBits);

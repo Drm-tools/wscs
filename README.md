@@ -26,6 +26,7 @@ The examples are in [`examples/`](examples). Each is a complete services file; c
 
 | File | Channel | Services |
 |---|---|---|
+| `services-mode-e.xml` | mode E, 100 kHz, 4-QAM | HE-AAC, text and MOT slideshow to `dump.mdi` |
 | `services-fdk-example.xml` | mode B, 10 kHz, 64-QAM | HE-AAC mono (776 bytes/frame) with a slideshow (272 bytes) |
 | `services-xhe-example.xml` | mode B, 10 kHz, 64-QAM | xHE-AAC mono, 1048 bytes/frame |
 | `services-two-audio-example.xml` | mode B, 10 kHz, 16-QAM | two xHE-AAC audio services, 291 bytes each (on air 2026-11-30) |
@@ -38,6 +39,34 @@ The examples are in [`examples/`](examples). Each is a complete services file; c
 Relative paths, in `mdigen.conf` and in the services file, are taken from the current directory.
 `mdigen` also writes `processed.xml` and `test.xml` (the configuration as it read it) there.
 
+## DRM+ over MDI
+
+Use [Dream with Mode E MDI input](https://github.com/Drm-tools/dream/tree/mode-e-mdi).
+From `examples/`, put a WAV file in `audio.wav` and set `main_config` in
+`mdigen.conf` to `services-mode-e.xml`. For an eight-second file add
+`<max_frames>79</max_frames>` inside `<drm>` (the limit is a zero-based index).
+
+```sh
+../mdigen/mdigen mdigen.conf
+dream -n -t --mode-e --mdiin dump.mdi --iq-out test.iq192
+dream -n --mode-e -f test.iq192 -w decoded.wav
+```
+
+For continuous UDP, omit the frame limit, use `dcp.udp://127.0.0.1:9998`
+as the destination and start Dream with `--mdiin 9998` before mdigen.
+Run `python3 tests/mode-e.py` from the repository root to verify the packets.
+Pass the path to Dream as an argument to also check audio and slideshow recovery.
+
+[TS 102 820 V4.1.1](https://www.etsi.org/deliver/etsi_ts/102800_102899/102820/04.01.01_60/ts_102820v040101p.pdf)
+uses DMDI version 1.0 and four 100 ms packets per Mode E transmission superframe.
+Use robustness 4, occupancy 0, interleaver 0, MSC 3 (4-QAM) or 0 (16-QAM),
+SDC 1 (robust) or 0, and EEP with protection level 0–3 in part B.
+Stream sizes are bytes per 100 ms. Each audio superframe spans two packets.
+Use a 24 kHz AAC core with optional SBR, 48 kHz AAC without SBR, or 48 kHz
+xHE-AAC. One audio superframe is limited to 4096 bytes here. Use another
+stream for spare capacity. Mode E reloads take effect at a superframe
+boundary without advance signalling. Restart to switch between DRM30 and DRM+.
+
 ## Live audio encoding (FDKAudioSCE, implementor `fdk`)
 
 `mdigen` encodes DRM AAC, HE-AAC (SBR) and HE-AAC v2 (parametric stereo) itself with the DRM object
@@ -47,7 +76,7 @@ In the audio component:
 
 - `implementor="fdk"`, `audio_coding` 0 (AAC, HE-AAC) or 3 (xHE-AAC)
 - `audio_mode`: 0 mono, 1 parametric stereo (needs `sbr` 1), 2 stereo
-- `sampling_rate`: 12000 or 24000 (the AAC rate; with SBR the encoder runs at twice that); 48000 for xHE-AAC
+- DRM30 `sampling_rate`: 12000 or 24000 (the AAC rate; with SBR the encoder runs at twice that); 48000 for xHE-AAC
 - xHE-AAC: `audio_mode` 0 (mono) or 2 (stereo, parametric at low rates), `sbr` 0. The SDC audio entity
   carries the xHEAACStaticConfig() which `mdigen` gets from the encoder. The 4-QAM SDC does not have room
   for it on the narrow channels and in mode D: use `sdc_mode` 0 (16-QAM)

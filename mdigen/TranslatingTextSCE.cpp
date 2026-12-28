@@ -90,6 +90,14 @@ CTranslatingTextSCE& CTranslatingTextSCE::operator=(const CTranslatingTextSCE& e
     return *this;
 }
 
+void CTranslatingTextSCE::NextFrame(vector<uint8_t>& buf, size_t max, double stoptime)
+{
+    if (max < 4) return;
+    bytevector text;
+    NextFrame(text, max, stoptime);
+    buf.insert(buf.end(), text.data().begin(), text.data().end());
+}
+
 void CTranslatingTextSCE::NextFrame(bytevector& buf, size_t max, double)
 {
     per_frame_processing();

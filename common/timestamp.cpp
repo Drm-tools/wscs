@@ -58,8 +58,9 @@ void clock_getrealtime(struct timespec *tp)
 #endif
 }
 
-void DrmTime::initialise(int tist_leapseconds,  double tist_delay_s)
+void DrmTime::initialise(int tist_leapseconds,  double tist_delay_s, bool mode_e)
 {
+    frame_ms = mode_e ? 100 : 400;
     // reference time is 2000-01-01 T 00:00 UTC which is currently 10957 seconds
     // after the unix epoch of 1970-01-01
     // The unix epoch drifts forwards with leap seconds, so DRM t0 will appear to drift backwards
@@ -90,20 +91,20 @@ void DrmTime::initialise(int tist_leapseconds,  double tist_delay_s)
     tist_msec = mux_drm_usec/1000ULL - drmtzero_ms + tist_delay_ms;
     // twosec_ms is the number of milliseconds since the last 2s boundary
     uint64_t twosec_ms = tist_msec % 2000ULL;
-    // frame_ms is the number of milliseconds since the last 400 ms boundary
+    // phase_ms is the number of milliseconds since the last 400 ms boundary
     /* TODO (jfbc#1#): delay the start of coding so that extratime is zero. This
                        will minimise the actual delay between coding and
                        listening. */
-    uint64_t frame_ms = twosec_ms % 400ULL;
+    uint64_t phase_ms = twosec_ms % 400ULL;
     // we want to slip enough to make the next tist on a 2s+n*400ms boundary
-    uint64_t extra_ms = 400ULL - frame_ms;
+    uint64_t extra_ms = 400ULL - phase_ms;
     tist_msec += extra_ms;
     // local time at mux must delay by extra_ms too
     mux_drm_usec += 1000ULL*extra_ms;
 
     tist_minute = tist_msec / 60000ULL;
     uint64_t frac_ms = tist_msec - 60000ULL*tist_minute;
-    tist_frame = uint32_t(frac_ms / 400ULL);
+    tist_frame = uint32_t(frac_ms / frame_ms);
 }
 
 /* frame  second  ms
@@ -117,12 +118,12 @@ void DrmTime::initialise(int tist_leapseconds,  double tist_delay_s)
 */
 uint64_t DrmTime::tist_second()
 {
-    return 60*tist_minute + (4*tist_frame)/10;
+    return 60*tist_minute + (frame_ms*tist_frame)/1000;
 }
 
 uint16_t DrmTime::tist_ms()
 {
-    return 100*(4*tist_frame-10*uint16_t((4*tist_frame)/10));
+    return (frame_ms*tist_frame)%1000;
 }
 
 uint64_t DrmTime::current_utc_usec()
@@ -187,13 +188,12 @@ void DrmTime::wait(long usec)
 
 void DrmTime::increment()
 {
-    // add 400 milliseconds
     tist_frame++;
-    if(tist_frame>149) {
+    if(tist_frame >= 60000 / frame_ms) {
         tist_frame = 0;
         tist_minute++;
     }
-    mux_drm_usec += 400000ULL;
+    mux_drm_usec += 1000ULL * frame_ms;
 }
 
 void DrmTime::check_for_leap_second()

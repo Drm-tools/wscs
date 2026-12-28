@@ -49,6 +49,7 @@ public:
     std::string typestring;
     enum  {audio_sce, text_sce, data_stream_sce, data_packet_mode_sce, unspecified_sce} type;
     int bytes_per_frame;
+    bool mode_e = false; // 100 ms logical frames, two per audio super frame
     int bytes_better_protected; // live encoding needs this!
     bool loop;
     int enhancement;

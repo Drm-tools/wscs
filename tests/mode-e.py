@@ -1,0 +1,127 @@
+"""Generate real Mode E MDI with mdigen and optionally run a Dream loopback."""
+import array
+import binascii
+import math
+import re
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import wave
+
+ROOT = Path(__file__).resolve().parents[1]
+DREAM = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
+
+
+def crc16(data):
+    return binascii.crc_hqx(data, 0xffff) ^ 0xffff
+
+
+def packets(data):
+    while data:
+        size = int.from_bytes(data[2:6], 'big') + 12
+        packet, data = data[:size], data[size:]
+        assert len(packet) == size and packet[:2] == b'AF'
+        assert crc16(packet[:-2]) == int.from_bytes(packet[-2:], 'big')
+        tags = {}
+        pos = 10
+        while pos < size-2:
+            name = packet[pos:pos+4].decode()
+            bits = int.from_bytes(packet[pos+4:pos+8], 'big')
+            assert not bits % 8 and name not in tags
+            pos += 8
+            tags[name] = packet[pos:pos+bits//8]
+            pos += bits//8
+        assert pos == size-2
+        yield tags
+
+
+def check(frames, xhe):
+    first = int.from_bytes(frames[0]['dlfc'], 'big')
+    text = bytearray()
+    for i, tags in enumerate(frames):
+        assert tags['*ptr'] == bytes.fromhex('444d444900010000')
+        assert tags['robm'] == bytes([4])
+        assert int.from_bytes(tags['dlfc'], 'big') == (first+i) % 2**32
+        tist = int.from_bytes(tags['tist'], 'big')
+        now = ((tist >> 10) % 2**40)*1000 + (tist & 1023)
+        if i == 0:
+            start = now
+            assert not start % 400
+        assert now == start + 100*i
+        fac = tags['fac_']
+        assert len(fac) == 15 and not fac[-1] & 15
+        assert fac[0] & 0x9f == 0x10
+        assert fac[0] >> 5 in ((0, 3), (1,), (1,), (2,))[i % 4]
+        assert (fac[2] >> 5) & 1 == i % 2
+        assert fac[1] >> 5 == (0 if xhe else 7)
+        word = int.from_bytes(fac, 'big')
+        assert ((word >> 56) ^ (word >> 12)) & (2**44-1) == 0
+        # The CRC covers the parameters plus four zero bits. In MDI the
+        # alignment nibble follows the CRC (TS 102 820, figure 5).
+        crc = 255
+        for bit in range(119, 7, -1):
+            feedback = (crc >> 7) ^ ((word >> bit) & 1 if bit >= 12 else 0)
+            crc = ((crc << 1) & 255) ^ (29 if feedback else 0)
+        assert (word >> 4) & 255 == crc ^ 255
+        assert ('sdc_' in tags) == (i % 4 == 0)
+        if 'sdc_' in tags:
+            sdc = tags['sdc_']
+            assert len(sdc) == (116 if xhe else 58)
+            assert crc16(sdc[:-2]) == int.from_bytes(sdc[-2:], 'big')
+            assert sdc[2:9] == tags['sdci']
+        assert len(tags['str0']) == (1258 if xhe else 349)
+        assert len(tags['str1']) == 272
+        text.extend(tags['str0'][-4:])
+    assert b'DRM+ from WSCS' in text
+
+
+def run(work, xhe):
+    config = (ROOT / 'examples/services-mode-e.xml').read_text()
+    if xhe:
+        for key, value in [('msc_mode', 0), ('sdc_mode', 0), ('audio_coding', 3),
+                           ('sbr', 0), ('sampling_rate', 48000)]:
+            config = re.sub(f'<{key}>[0-9]+', f'<{key}>{value}', config)
+    (work / 'services.xml').write_text(config)
+    count = 64 if DREAM else 8
+    (work / 'mdigen.conf').write_text(
+        '<drm><main_config>services.xml</main_config><utco>0</utco>'
+        f'<max_frames>{count-1}</max_frames></drm>')
+    subprocess.run([ROOT/'mdigen/mdigen', work/'mdigen.conf'], cwd=work, check=True, timeout=20)
+    frames = list(packets((work/'dump.mdi').read_bytes()))
+    assert len(frames) == count
+    check(frames, xhe)
+    if not DREAM:
+        return
+    subprocess.run([DREAM, '-n', '-t', '--mode-e', '--mdiin', 'dump.mdi', '--iq-out',
+                    'out.iq192'], cwd=work, check=True, timeout=60)
+    assert (work/'out.iq192').stat().st_size == count*19200*8
+    result = subprocess.run([DREAM, '-n', '--mode-e', '-f', 'out.iq192', '-w', 'decoded.wav'],
+                            cwd=work, capture_output=True, check=True, timeout=60)
+    log = result.stderr.decode(errors='replace')
+    print(log)
+    assert 'errors=0' in log and 'MOT slideshow:' in log and 'WSCS DRM+' in log
+    with wave.open(str(work/'decoded.wav')) as audio:
+        assert audio.getframerate() == 48000 and audio.getsampwidth() == 2
+        audio.setpos(48000)
+        x = array.array('h', audio.readframes(48000))[::audio.getnchannels()]
+    if sys.byteorder != 'little':
+        x.byteswap()
+    assert len(x) == 48000
+    tone = sum(v*complex(math.cos(i*math.tau*440/48000), math.sin(i*math.tau*440/48000))
+               for i, v in enumerate(x))
+    assert abs(tone)/len(x) > 500
+
+
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    shutil.copytree(ROOT/'examples/slides', work/'slides')
+    pcm = array.array('h', (int(6000*math.sin(math.tau*440*i/48000)) for i in range(48000)))
+    if sys.byteorder != 'little':
+        pcm.byteswap()
+    with wave.open(str(work/'audio.wav'), 'wb') as audio:
+        audio.setparams((1, 2, 48000, 0, 'NONE', ''))
+        audio.writeframes(pcm.tobytes())
+    for xhe in (False, True):
+        run(work, xhe)

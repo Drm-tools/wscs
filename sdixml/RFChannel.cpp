@@ -29,7 +29,7 @@
 using namespace std;
 
 const char* RFChannel::INTERLEAVINGS[]= {"long","short", NULL};
-const char* RFChannel::ROBMODES[]= {"mode_a","mode_b","mode_c","mode_d", NULL};
+const char* RFChannel::ROBMODES[]= {"mode_a","mode_b","mode_c","mode_d","mode_e", NULL};
 const char* RFChannel::VSPPS[]= {"1/2","4/7","3/5","2/3", NULL};
 const char* RFChannel::MSC_MODES[]= {"64-QAM, no hier.", "64-QAM, hier. on I", "64-QAM, hier. on I&Q", "16-QAM, no hier.", NULL};
 const char* RFChannel::PROT[]= {"Least","Low","High","Most", NULL};
@@ -156,6 +156,23 @@ void RFChannel::ReConfigure(xmlNodePtr config)
         cerr << "RFChannel misconfiguration detected by superclass!" << endl;
         return;
     }
+    if (robustness_mode < 0 || robustness_mode >= 4) {
+        // ES 201 980, Mode E EEP capacity in bits per 100 ms multiplex frame.
+        static const int bits[2][4] = {
+            {3727, 4969, 5962, 7454}, {9938, 12243, 14907, 18635}
+        };
+        if (robustness_mode != 4 || spectral_occupancy != 0 || interleaver_depth != 0 ||
+            (msc_mode != 0 && msc_mode != 3) || sdc_mode < 0 || sdc_mode > 1 ||
+            protection_a < 0 || protection_a > 3 || protection_b < 0 || protection_b > 3) {
+            cerr << "Invalid Mode E channel parameters" << endl;
+            misconfiguration = true;
+            return;
+        }
+        max_spp = bits[msc_mode == 0][protection_b] / 8;
+        max_vspp = 0;
+        max_bitrate = 80 * max_spp;
+        return;
+    }
     max_spp = CalcFrameLengthSPP(robustness_mode, spectral_occupancy,
                                  msc_mode, protection_b, protection_b, 0);
     max_vspp = CalcFrameLengthVSPP(robustness_mode, spectral_occupancy,
@@ -169,31 +186,42 @@ void RFChannel::PutParams(xmlTextWriterPtr writer)
 {
     Persist::PutParams(writer);
     PutUnsignedEnum(writer, "robustness_mode", ROBMODES, robustness_mode);
-    xmlTextWriterStartComment(writer);
-    xmlTextWriterWriteFormatString(writer,
-                                   "The tag '%s' can take the following values:\n    ", "spectrum_occupancy");
-    xmlTextWriterWriteString(writer, BAD_CAST "spectrum_occupancy        0  1  2  3  4  5\n    ");
-    xmlTextWriterWriteString(writer, BAD_CAST "Channel bandwidth (kHz) 4,5  5  9 10 18 20\n");
-    xmlTextWriterEndComment(writer);
-    PutUnsigned(writer, "spectrum_occupancy", spectral_occupancy);
-    PutUnsignedEnum(writer, "interleaver_depth", INTERLEAVINGS, interleaver_depth);
-    PutUnsignedEnum(writer, "msc_mode", MSC_MODES, msc_mode);
+    if (robustness_mode == 4) {
+        xmlTextWriterWriteComment(writer, BAD_CAST "Mode E: 0 = 100 kHz, MSC 0 = 16-QAM, 3 = 4-QAM");
+        PutUnsigned(writer, "spectrum_occupancy", spectral_occupancy);
+        PutUnsigned(writer, "interleaver_depth", interleaver_depth);
+        PutUnsigned(writer, "msc_mode", msc_mode);
+    } else {
+        xmlTextWriterStartComment(writer);
+        xmlTextWriterWriteFormatString(writer,
+                                       "The tag '%s' can take the following values:\n    ", "spectrum_occupancy");
+        xmlTextWriterWriteString(writer, BAD_CAST "spectrum_occupancy        0  1  2  3  4  5\n    ");
+        xmlTextWriterWriteString(writer, BAD_CAST "Channel bandwidth (kHz) 4,5  5  9 10 18 20\n");
+        xmlTextWriterEndComment(writer);
+        PutUnsigned(writer, "spectrum_occupancy", spectral_occupancy);
+        PutUnsignedEnum(writer, "interleaver_depth", INTERLEAVINGS, interleaver_depth);
+        PutUnsignedEnum(writer, "msc_mode", MSC_MODES, msc_mode);
+    }
     PutUnsignedEnum(writer, "sdc_mode", SDC_MODES, sdc_mode);
     xmlTextWriterStartElement(writer, BAD_CAST "msc_protection_level");
-    xmlTextWriterStartComment(writer);
-    xmlTextWriterWriteString(writer, BAD_CAST "part_a, part_b and hierarchical protection levels\n");
-    xmlTextWriterWriteString(writer, BAD_CAST "    can take the following values\n");
-    xmlTextWriterWriteString(writer, BAD_CAST "    for the MSC with 16-QAM\n");
-    xmlTextWriterWriteString(writer, BAD_CAST "    Protection level Rall   R0  R1 RYlcm\n");
-    xmlTextWriterWriteString(writer, BAD_CAST "                 0    0,5  1/3 2/3     3\n");
-    xmlTextWriterWriteString(writer, BAD_CAST "                 1    0,62 1/2 3/4     4\n");
-    xmlTextWriterWriteString(writer, BAD_CAST "    for the MSC with 64-QAM\n");
-    xmlTextWriterWriteString(writer, BAD_CAST "    Protection level Rall  R0  R1  R2 RYlcm\n");
-    xmlTextWriterWriteString(writer, BAD_CAST "                   0 0,5  1/4 1/2 3/4     4\n");
-    xmlTextWriterWriteString(writer, BAD_CAST "                   1 0,6  1/3 2/3 4/5    15\n");
-    xmlTextWriterWriteString(writer, BAD_CAST "                   2 0,71 1/2 3/4 7/8     8\n");
-    xmlTextWriterWriteString(writer, BAD_CAST "                   3 0,78 2/3 4/5 8/9    45\n");
-    xmlTextWriterEndComment(writer);
+    if (robustness_mode == 4) {
+        xmlTextWriterWriteComment(writer, BAD_CAST "Mode E EEP: part_b selects protection level 0 to 3");
+    } else {
+        xmlTextWriterStartComment(writer);
+        xmlTextWriterWriteString(writer, BAD_CAST "part_a, part_b and hierarchical protection levels\n");
+        xmlTextWriterWriteString(writer, BAD_CAST "    can take the following values\n");
+        xmlTextWriterWriteString(writer, BAD_CAST "    for the MSC with 16-QAM\n");
+        xmlTextWriterWriteString(writer, BAD_CAST "    Protection level Rall   R0  R1 RYlcm\n");
+        xmlTextWriterWriteString(writer, BAD_CAST "                 0    0,5  1/3 2/3     3\n");
+        xmlTextWriterWriteString(writer, BAD_CAST "                 1    0,62 1/2 3/4     4\n");
+        xmlTextWriterWriteString(writer, BAD_CAST "    for the MSC with 64-QAM\n");
+        xmlTextWriterWriteString(writer, BAD_CAST "    Protection level Rall  R0  R1  R2 RYlcm\n");
+        xmlTextWriterWriteString(writer, BAD_CAST "                   0 0,5  1/4 1/2 3/4     4\n");
+        xmlTextWriterWriteString(writer, BAD_CAST "                   1 0,6  1/3 2/3 4/5    15\n");
+        xmlTextWriterWriteString(writer, BAD_CAST "                   2 0,71 1/2 3/4 7/8     8\n");
+        xmlTextWriterWriteString(writer, BAD_CAST "                   3 0,78 2/3 4/5 8/9    45\n");
+        xmlTextWriterEndComment(writer);
+    }
     PutUnsigned(writer, "part_a", protection_a);
     PutUnsigned(writer, "part_b", protection_b);
     PutUnsigned(writer, "hierarchical", VSPP);

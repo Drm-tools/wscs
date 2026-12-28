@@ -181,4 +181,5 @@ int main(int argc, char **argv)
         if(max_frames!=-1 && mdigen.transmitted_frames > max_frames)
             break;
     }
+    return ok ? 0 : 1;
 }

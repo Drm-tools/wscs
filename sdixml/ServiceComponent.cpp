@@ -65,6 +65,7 @@ ServiceComponent::ServiceComponent(const ServiceComponent& e) :
     typestring(e.typestring),
     type(e.type),
     bytes_per_frame(e.bytes_per_frame),
+    mode_e(e.mode_e),
     bytes_better_protected(e.bytes_better_protected),
     loop(e.loop),
     enhancement(e.enhancement),
@@ -96,6 +97,7 @@ ServiceComponent& ServiceComponent::operator=(const ServiceComponent& e)
     typestring=e.typestring;
     type=e.type;
     bytes_per_frame=e.bytes_per_frame;
+    mode_e=e.mode_e;
     bytes_better_protected=e.bytes_better_protected;
     loop=e.loop;
     enhancement=e.enhancement;
@@ -250,6 +252,7 @@ void ServiceComponent::AudioclearConfig()
     hvxc_rate=-1;
     crc=-1;
     coder_field=-1;
+    mode_e=false;
     audio_config.clear();
 }
 

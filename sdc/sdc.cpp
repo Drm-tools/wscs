@@ -172,8 +172,8 @@ void SDC::check_build_date_and_time(DrmTime& timestamp)
     //int frames_until_minute = 150 - timestamp.tist_frame;
     //int frames_per_sdc = 3*block.size();
     //int frames_of_tx_offset =
-    uint64_t us_until_minute_edge = 400000ULL*(150 - timestamp.tist_frame);
-    uint64_t us_per_superframe = 400000ULL*3;
+    uint64_t us_until_minute_edge = 1000ULL*(60000 - timestamp.frame_ms * timestamp.tist_frame);
+    uint64_t us_per_superframe = timestamp.frame_ms == 100 ? 400000ULL : 1200000ULL;
     uint64_t us_per_sdc_cycle = us_per_superframe*block.size();
     uint64_t us_needed_in_advance = timestamp.tist_delay_us + us_per_sdc_cycle;
     if(us_until_minute_edge<us_needed_in_advance) // we are too late
@@ -316,7 +316,8 @@ void SDC::ConfigureService(vector<SdcElement>& element, const DrmMuxConfig& mux)
 void SDC::ConfigureChannel(vector<SdcElement>& element, const RFChannel& chan)
 {
     // calculate the number of bytes we have available in an SDC block
-    length = sdc_length[chan.robustness_mode][chan.sdc_mode][chan.spectral_occupancy];
+    length = chan.robustness_mode == 4 ? (chan.sdc_mode ? 55 : 113) :
+        sdc_length[chan.robustness_mode][chan.sdc_mode][chan.spectral_occupancy];
 }
 
 void SDC::ConfigureAnnouncement(vector<SdcElement>& element,

@@ -63,7 +63,7 @@ void StreamMux::ReConfigure(const Stream& config)
         sce.resize(new_num_components);
     }
     // update changed components
-    for(size_t i=0; i<old_num_components; i++) {
+    for(size_t i=0; i<old_num_components && i<new_num_components; i++) {
         const ServiceComponent& comp = config.component[i];
         if(current.component[i].implementor != comp.implementor) {
             if(sce[i])
@@ -80,6 +80,8 @@ void StreamMux::ReConfigure(const Stream& config)
     current = config;
     for(size_t i=0; i<sce.size(); i++) {
         sce[i]->ReConfigure(current.component[i]);
+        if (current.component[i].mode_e && sce[i]->current.misconfiguration)
+            throw string("Invalid Mode E component configuration");
     }
 }
 

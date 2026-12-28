@@ -53,7 +53,7 @@ void MdiOut::ReConfigure(const DrmMuxConfig& config)
         return;
     frame.clear();
     bytevector bits;
-    bits << "DMDI" << bitset<32>(0);
+    bits << "DMDI" << bitset<32>(config.channel.robustness_mode == 4 ? 0x10000 : 0);
     frame["*ptr"] = bits.data();
     //frame["*ptr"] << "RSCI" << bitset<32>(0);
     //frame["rpro"] << bitset<8>('A');

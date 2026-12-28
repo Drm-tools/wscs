@@ -44,11 +44,12 @@ public:
     // the time at the transmitter when the next frame should be transmitted
     uint64_t tist_minute;
     uint32_t tist_frame;
+    uint32_t frame_ms = 400;
     uint64_t tist_delay_us;
     uint16_t utco;
     time_t drm_t0;
 
-    void initialise(int tist_leapseconds, double tist_delay_s);
+    void initialise(int tist_leapseconds, double tist_delay_s, bool mode_e = false);
     void increment();
     void wait(long usec);
     uint64_t current_utc_usec();

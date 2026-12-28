@@ -101,6 +101,11 @@ void Mdigen::ReConfigure(const string& sdi_file)
     mux_config.ReConfigure(mdi_config_doc->children);
 
     xmlFreeDoc(mdi_config_doc);
+    if (mux_config.misconfiguration)
+        throw string("error in configuration file ") + sdi_file;
+    const bool mode_e = mux_config.channel.robustness_mode == 4;
+    if (transmitted_frames && mode_e != (timestamp.frame_ms == 100))
+        throw string("Changing logical frame duration requires a restart");
     xmlTextWriterPtr writer;
     writer=xmlNewTextWriterFilename("test.xml", 0);
     xmlTextWriterSetIndent(writer, 1);
@@ -109,13 +114,13 @@ void Mdigen::ReConfigure(const string& sdi_file)
     xmlTextWriterEndDocument(writer);
     xmlFreeTextWriter(writer);
 
-    if(mux_config.misconfiguration==true) {
-        throw string("error in configuration file ") + sdi_file;
-    }
-    mux.ReConfigure(mux_config, initial_reconfiguration_index);
+    // Type 10 here only supports A-D. Apply Mode E updates at the next
+    // superframe boundary without announcing a fictitious Mode A channel.
+    mux.ReConfigure(mux_config, mode_e ? 0 : initial_reconfiguration_index);
     // there are a few things in mux_config mdi is interested in
     mdi.ReConfigure(mux_config);
-    timestamp.initialise(utco, mux_config.transmission_offset);
+    if (!transmitted_frames || !mode_e)
+        timestamp.initialise(utco, mux_config.transmission_offset, mode_e);
 
     // make lists of continuing, lost and new destinations
     const vector<string>& next_dests = mux_config.mdi_destination;

@@ -70,7 +70,17 @@ def check(frames, xhe):
             sdc = tags['sdc_']
             assert len(sdc) == (116 if xhe else 58)
             assert crc16(sdc[:-2]) == int.from_bytes(sdc[-2:], 'big')
-            assert sdc[2:9] == tags['sdci']
+            # A minute announcement (type 8) can precede the current
+            # multiplex description (type 0). Walk the actual entities.
+            pos = 1
+            descriptions = []
+            while pos < len(sdc)-2 and sdc[pos]:
+                end = pos + 2 + (sdc[pos] >> 1)
+                assert end <= len(sdc)-2
+                if not (sdc[pos] & 1) and sdc[pos+1] >> 4 == 0:
+                    descriptions.append(sdc[pos+1:end])
+                pos = end
+            assert descriptions == [tags['sdci']]
         assert len(tags['str0']) == (1258 if xhe else 349)
         assert len(tags['str1']) == 272
         text.extend(tags['str0'][-4:])

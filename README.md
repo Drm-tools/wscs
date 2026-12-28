@@ -205,8 +205,9 @@ run mdigen. Remove `max_frames` from `ginga.conf` for continuous operation.
 
 On a [Ginga-capable Dream receiver](https://github.com/Drm-tools/dream/pull/117),
 select the service, open **Ginga (NCL)** and wait for both files.
-Use **Choose player…** to select TeleMidia Ginga or [GingaF](https://github.com/ginga-org-br/gingaf).
-Click **Open in Ginga** only for applications you trust.
+Dream looks for [GingaF](https://github.com/ginga-org-br/gingaf) first,
+then TeleMidia Ginga. Use **Choose player…** to select another executable.
+Click **Open in GingaF** or **Open in Ginga** only for applications you trust.
 
 To use a different application with the same audio and channel, change the
 MOT component's `source_selector` to its folder. For example, use

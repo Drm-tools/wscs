@@ -48,6 +48,8 @@
   <services>
     <service>
       <label>Ginga</label>
+      <!-- Identify this data service through the SDC. -->
+      <service_descriptor>0</service_descriptor>
       <service_identifier>475247</service_identifier>
       <country>BR</country>
       <language>12</language>

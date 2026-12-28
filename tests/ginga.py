@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,47 +35,85 @@ def frames(data):
         yield tags
 
 
-def check(work):
+def groups(stream, tag, frame_size, packet_size):
+    # The directory may span packets in the audio examples. Discard a
+    # partial group if we joined partway through it.
+    group = None
+    for tags in stream:
+        data = tags[tag]
+        assert len(data) == frame_size
+        for pos in range(0, frame_size, packet_size):
+            packet = data[pos:pos+packet_size]
+            check_crc(packet)
+            assert packet[0] & 0x30 == 0  # Packet ID 0
+            if packet[0] & 0x80:
+                group = bytearray()
+            if group is None:
+                continue
+            if packet[0] & 8:
+                assert packet[1] <= packet_size - 4
+                group.extend(packet[2:2+packet[1]])
+            else:
+                group.extend(packet[1:-2])
+            if packet[0] & 0x40:
+                if group:
+                    check_crc(group)
+                    yield group
+                group = None
+
+
+def check(work, app, audio_size):
     stream = list(frames((work / 'dump.mdi').read_bytes()))
-    # SDC type 5, packet mode with data units, DRM domain, 128 bytes, ID 1.
-    assert bytes.fromhex('08 50 c0 80 00 01') in stream[0][b'sdc_']
-    # Drop the first frame including its directory. The small example has
-    # one packet per group, two files, and a single directory segment.
+    # SDC type 5, packet mode with data units, DRM domain, AppID 1.
+    if audio_size:
+        assert all(len(frame[b'str0']) == audio_size for frame in stream)
+        assert bytes.fromhex('08 51 c0 41 00 01') in stream[0][b'sdc_']
+        packets = (b'str1', 272, 68)
+    else:
+        # FAC data service with application signalled only in SDC.
+        assert (number(stream[0][b'fac_'][:8]) >> 7) & 0x3f == 0x20
+        assert bytes.fromhex('08 50 c0 80 00 01') in stream[0][b'sdc_']
+        packets = (b'str0', 1048, 131)
+    files = [p for p in app.rglob('*') if p.is_file()]
     bodies = {}
     directory = None
-    for tags in stream[1:]:
-        data = tags[b'str0']
-        assert len(data) == 1048
-        for pos in range(0, len(data), 131):
-            packet = data[pos:pos+131]
-            check_crc(packet)
-            assert packet[0] & 0xf0 == 0xc0
-            group = packet[2:2+packet[1]] if packet[0] & 8 else packet[1:-2]
-            check_crc(group)
-            payload = group[9:-2]
-            assert number(group[7:9]) == len(payload)
-            if group[0] == 0x76:
-                assert b'\xe2\x09\x01main.ncl' in payload
-                assert b'scripts/radio.lua' in payload
-                directory = payload
-                bodies.clear()
-            elif directory and group[0] == 0x74:
-                tid = number(group[5:7])
-                body = bodies.setdefault(tid, bytearray())
-                body.extend(payload)
-                if group[2] & 128 and len(bodies) == 2:
-                    files = [work / 'ginga' / path for path in ('main.ncl', 'scripts/radio.lua')]
-                    assert sorted(bodies.values()) == sorted(path.read_bytes() for path in files)
-                    return
+    # Discard the first frame to require another directory transmission.
+    for group in groups(stream[1:], *packets):
+        payload = group[9:-2]
+        assert number(group[7:9]) == len(payload)
+        if group[0] == 0x76:
+            assert b'\xe2\x09\x01main.ncl' in payload
+            for path in files:
+                assert path.relative_to(app).as_posix().encode() in payload
+            directory = payload
+            bodies.clear()
+        elif directory and group[0] == 0x74:
+            tid = number(group[5:7])
+            bodies.setdefault(tid, bytearray()).extend(payload)
+            if group[2] & 128 and len(bodies) == len(files):
+                assert sorted(bodies.values()) == sorted(path.read_bytes() for path in files)
+                return
     raise AssertionError('no complete carousel after late tune-in')
 
 
-with tempfile.TemporaryDirectory() as temp:
-    work = Path(temp)
-    shutil.copytree(ROOT / 'examples/ginga', work / 'ginga')
-    shutil.copy(ROOT / 'examples/services-ginga.xml', work)
-    (work / 'mdigen.conf').write_text(
-        '<drm><main_config>services-ginga.xml</main_config><utco>0</utco>'
-        '<max_frames>6</max_frames></drm>')
-    subprocess.run([ROOT / 'mdigen/mdigen', work / 'mdigen.conf'], cwd=work, check=True, timeout=15)
-    check(work)
+def run(config, folder, audio_size=0, last_frame=6):
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp)
+        shutil.copytree(ROOT / 'examples' / folder, work / folder)
+        shutil.copy(ROOT / 'examples' / config, work)
+        if audio_size:
+            with wave.open(str(work / 'audio.wav'), 'wb') as audio:
+                audio.setparams((1, 2, 48000, 0, 'NONE', 'NONE'))
+                audio.writeframes(bytes(48000 * 2))
+        (work / 'mdigen.conf').write_text(
+            f'<drm><main_config>{config}</main_config><utco>0</utco>'
+            f'<max_frames>{last_frame}</max_frames></drm>')
+        subprocess.run([ROOT / 'mdigen/mdigen', work / 'mdigen.conf'],
+                       cwd=work, check=True, timeout=20)
+        check(work, work / folder, audio_size)
+
+
+run('services-ginga.xml', 'ginga')
+run('services-ginga-notice.xml', 'ginga-notice', 776, 11)
+if (ROOT / 'examples/services-mode-e.xml').exists():
+    run('services-ginga-mode-e.xml', 'ginga-guide', 349, 31)

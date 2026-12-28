@@ -31,6 +31,8 @@ The examples are in [`examples/`](examples). Each is a complete services file; c
 | `services-two-audio-example.xml` | mode B, 10 kHz, 16-QAM | two xHE-AAC audio services, 291 bytes each (on air 2026-11-30) |
 | `services-slideshow-example.xml` | mode B, 10 kHz, 16-QAM | xHE-AAC audio (291 bytes) with a slideshow, and a Journaline news service (sharing 291 bytes) |
 | `services-ginga.xml` | mode B, 10 kHz, 64-QAM | Ginga NCL and Lua, data only (1048 bytes/frame) |
+| `services-ginga-notice.xml` | mode B, 10 kHz, 64-QAM | HE-AAC mono and a Ginga school notice |
+| `services-ginga-mode-e.xml` | mode E, 100 kHz, 4-QAM | HE-AAC mono and an interactive Ginga guide (requires Mode E support) |
 
 `examples/slides/` holds three test images, and `examples/mdigen.conf` runs the slideshow example:
 
@@ -163,36 +165,56 @@ changing slides and reading the configuration again meanwhile. It fails on any m
 and CI runs it on every push. The sanitizers are for tests only: run `make clean` and `make` again
 for the `mdigen` to use on air.
 
-## Transmit a Ginga station card
+## Transmit Ginga applications
 
-From the repository root, build WSCS and run the following to generate
-a bounded Mode B multiplex. The example uses no microphone or audio encoder.
+The notice uses just NCL and a UTF-8 text file. The station card and
+programme guide use NCLua and the left and right arrow keys. All use
+the experimental identifier described above. Use a coordinated service
+identifier for broadcasts.
+
+| Configuration in `examples/` | Application folder | Channel | Last frame for 20 seconds |
+| --- | --- | --- | --- |
+| `services-ginga.xml` | `ginga` (station card) | Mode B, data only | 49 |
+| `services-ginga-notice.xml` | `ginga-notice` (school notice) | Mode B, HE-AAC and data | 49 |
+| `services-ginga-mode-e.xml` | `ginga-guide` (programme guide) | Mode E, HE-AAC and data | 199 |
+
+Build WSCS and start in the repository root. The two audio configurations
+loop a local `examples/audio.wav`. Supply your own file or generate a test
+tone with `sox -n -r 48000 -c 1 -b 16 examples/audio.wav synth 4 sine 620 vol 0.1`.
+The station card needs no audio input.
 
 ```sh
 cd examples
-printf '%s\n' '<drm><main_config>services-ginga.xml</main_config><utco>0</utco><max_frames>49</max_frames></drm>' > ginga.conf
+config=services-ginga-notice.xml
+last=49
+printf '<drm><main_config>%s</main_config><utco>0</utco><max_frames>%s</max_frames></drm>\n' "$config" "$last" > ginga.conf
 ../mdigen/mdigen ginga.conf
 ```
 
-Open `dump.mdi` in the Dream MDI transmitter or run
-`dream -t --mdiin dump.mdi`. For live operation remove `max_frames`,
-set the MDI destination to `dcp.udp://127.0.0.1:9998` and use
-`dream -t --mdiin 9998`. Select **Ginga** in a compatible Dream receiver,
-open the multimedia dialog and click **Open in Ginga**. The arrow keys
-switch pages. Only run broadcasts you trust.
+Set `config` and `last` from the table before running the last two commands.
+Each run writes `dump.mdi` in the current directory. For Mode B, open it
+with `dream -t --mdiin dump.mdi`. Mode E requires [WSCS Mode E support](https://github.com/Drm-tools/wscs/pull/7)
+and a Mode E build of Dream. To check a Mode E file without radio hardware, run
+`dream -n -t --mode-e --mdiin dump.mdi --iq-out ginga.iq192` and then
+`dream --mode-e -f ginga.iq192`.
 
-Replace `examples/ginga/` with your own application. Keep all references
-relative to the NCL file and update the profile index if you rename it.
-To add the card to an audio service, replace the slideshow component in
-`services-fdk-example.xml` with the Ginga component, change the service's
-`data_ref` to `ginga` and keep the original stream and packet sizes.
+For live MDI, change the destination in the selected XML file from
+`dcp.file://dump.mdi` to `dcp.udp://127.0.0.1:9998`. Start the Dream
+transmitter with `dream -t --mdiin 9998` (add `--mode-e` for DRM+), then
+run mdigen. Remove `max_frames` from `ginga.conf` for continuous operation.
 
-Run `python3 tests/ginga.py` from the repository root to verify the SDC
-descriptor and recover both files after skipping the initial directory.
+On a [Ginga-capable Dream receiver](https://github.com/Drm-tools/dream/pull/117),
+select the service, open **Ginga (NCL)** and wait for both files.
+Use **Choose player…** to select TeleMidia Ginga or [GingaF](https://github.com/ginga-org-br/gingaf).
+Click **Open in Ginga** only for applications you trust.
 
-With Mode E support in WSCS and Dream, use robustness mode 4, occupancy 0,
-MSC mode 3, SDC mode 1 and protection 1/1. This gives the data-only stream
-621 bytes per frame, or three packets with a 204-byte payload. Set
-`max_frames` to 99 for a ten-second multiplex. Modulate with
-`dream -n -t --mode-e --mdiin dump.mdi --iq-out ginga.iq192` and open
-the file with `dream --mode-e -f ginga.iq192`.
+To use a different application with the same audio and channel, change the
+MOT component's `source_selector` to its folder. For example, use
+`ginga-notice` in the Mode E configuration. Keep references relative to
+`main.ncl` and update the profile index if you rename that file. Mode B
+uses 776 audio bytes and Mode E uses 349. Both reserve 272 bytes per
+frame for four data packets.
+
+Run `python3 tests/ginga.py` from the root to check signalling, CRCs and
+file recovery after a late tune-in. The test includes the guide when
+the WSCS Mode E example is present.

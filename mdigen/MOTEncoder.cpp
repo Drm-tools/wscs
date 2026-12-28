@@ -159,7 +159,7 @@ void MOTEncoder::fill(double stoptime)
     timespec t;
     clock_getrealtime(&t);
     double now_ms = 1000.0*double(t.tv_sec) + double (t.tv_nsec) / 1.0e6;
-    if(flags.directory_mode && (now_ms-last_sent_dir)>dir_interval)
+    if(flags.directory_mode && !flags.repeat_directory && (now_ms-last_sent_dir)>dir_interval)
     {
         code_MOTdirectory();  // sending compressed and/or uncompressed?
         last_sent_dir = now_ms;
@@ -192,7 +192,10 @@ void MOTEncoder::fill(double stoptime)
 void MOTEncoder::move_directory_iterator()
 {
     if(current_object != directory.objects.end()) {
-        current_object++;
+        ++current_object;
+        // A listener can join at any frame, including after the first directory.
+        if (current_object == directory.objects.end() && flags.directory_mode && flags.repeat_directory)
+            code_MOTdirectory();
     }
     if (current_object == directory.objects.end()) {
         current_object = directory.objects.begin();
@@ -381,7 +384,13 @@ bool MOTEncoder::scan_input_directory()
             changed = true;
         }
     }
-    if(changed)
+    if(changed) {
+        // Reset the descriptor with the iterator, even if a different file changed.
+        if(in_file >= 0) {
+            close(in_file);
+            in_file = -1;
+        }
         current_object = directory.objects.end();
+    }
     return changed;
 }

@@ -30,6 +30,7 @@ The examples are in [`examples/`](examples). Each is a complete services file; c
 | `services-xhe-example.xml` | mode B, 10 kHz, 64-QAM | xHE-AAC mono, 1048 bytes/frame |
 | `services-two-audio-example.xml` | mode B, 10 kHz, 16-QAM | two xHE-AAC audio services, 291 bytes each (on air 2026-11-30) |
 | `services-slideshow-example.xml` | mode B, 10 kHz, 16-QAM | xHE-AAC audio (291 bytes) with a slideshow, and a Journaline news service (sharing 291 bytes) |
+| `services-ginga.xml` | mode B, 10 kHz, 64-QAM | Ginga NCL and Lua, data only (1048 bytes/frame) |
 
 `examples/slides/` holds three test images, and `examples/mdigen.conf` runs the slideshow example:
 
@@ -78,6 +79,11 @@ makes it programme associated data (the slideshow of that audio service); a serv
   image takes 18 s). The directory is scanned every 2 s: new files are added, changed ones are sent
   again under a new transport id, deleted ones are dropped. Names starting with a dot are skipped, so
   write a new image under a dot name and rename it when it is complete.
+- **Ginga** uses the experimental PUC-Rio radio profile. The DRM application
+  domain is 0, the application data is `0001` and the MOT directory index
+  for profile 1 points to `main.ncl`. The optional `repeat_directory` flag
+  sends the directory at the start of every carousel so listeners can tune
+  in after transmission starts. Other services keep their existing timing.
 - **MOT broadcast website**: the same with `directory_mode` 1, `application_data` `0003` and the
   index page in `<profiles>`; files in subdirectories are sent too. See `mdigen/services.xml` (not
   tested here: Dream needs Qt WebEngine to show it).
@@ -156,3 +162,37 @@ builds `mdigen` with AddressSanitizer and LeakSanitizer and runs the four exampl
 changing slides and reading the configuration again meanwhile. It fails on any memory error or leak,
 and CI runs it on every push. The sanitizers are for tests only: run `make clean` and `make` again
 for the `mdigen` to use on air.
+
+## Transmit a Ginga station card
+
+From the repository root, build WSCS and run the following to generate
+a bounded Mode B multiplex. The example uses no microphone or audio encoder.
+
+```sh
+cd examples
+printf '%s\n' '<drm><main_config>services-ginga.xml</main_config><utco>0</utco><max_frames>49</max_frames></drm>' > ginga.conf
+../mdigen/mdigen ginga.conf
+```
+
+Open `dump.mdi` in the Dream MDI transmitter or run
+`dream -t --mdiin dump.mdi`. For live operation remove `max_frames`,
+set the MDI destination to `dcp.udp://127.0.0.1:9998` and use
+`dream -t --mdiin 9998`. Select **Ginga** in a compatible Dream receiver,
+open the multimedia dialog and click **Open in Ginga**. The arrow keys
+switch pages. Only run broadcasts you trust.
+
+Replace `examples/ginga/` with your own application. Keep all references
+relative to the NCL file and update the profile index if you rename it.
+To add the card to an audio service, replace the slideshow component in
+`services-fdk-example.xml` with the Ginga component, change the service's
+`data_ref` to `ginga` and keep the original stream and packet sizes.
+
+Run `python3 tests/ginga.py` from the repository root to verify the SDC
+descriptor and recover both files after skipping the initial directory.
+
+With Mode E support in WSCS and Dream, use robustness mode 4, occupancy 0,
+MSC mode 3, SDC mode 1 and protection 1/1. This gives the data-only stream
+621 bytes per frame, or three packets with a 204-byte payload. Set
+`max_frames` to 99 for a ten-second multiplex. Modulate with
+`dream -n -t --mode-e --mdiin dump.mdi --iq-out ginga.iq192` and open
+the file with `dream --mode-e -f ginga.iq192`.

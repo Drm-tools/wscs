@@ -5,6 +5,7 @@
     <port id="start" component="screen"/>
     <media id="screen" src="scripts/radio.lua" type="application/x-ginga-NCLua">
       <property name="bounds" value="0%,0%,100%,100%"/>
+      <property name="focusIndex" value="0"/>
     </media>
   </body>
 </ncl>

@@ -185,3 +185,82 @@ builds `mdigen` with AddressSanitizer and LeakSanitizer and runs the four exampl
 changing slides and reading the configuration again meanwhile. It fails on any memory error or leak,
 and CI runs it on every push. The sanitizers are for tests only: run `make clean` and `make` again
 for the `mdigen` to use on air.
+
+## Live DRTV audio and video
+
+The optional `mdigen-drtv` build uses the WSCS logical-frame clock to run
+the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/main/LIBDRTV.md)
+0.1.1 or later. A single FFmpeg process sends timestamped video and audio
+through a NUT pipe. No intermediate packet carousel or audio file is needed.
+The ordinary `mdigen` build retains its existing dependencies.
+
+On Linux, build and install libdrtv and VVenC first. In addition to the
+usual WSCS dependencies, install FFmpeg 6 or later with development files
+for libavformat, libavcodec and libavutil, pkg-config and a C++17 compiler.
+From the WSCS root, set the two paths to the actual installation prefixes.
+
+```sh
+export DRTV_PREFIX=/path/to/DRTV/build/local
+export VVENC_PREFIX=/path/to/DRTV/vvc-local
+export LD_LIBRARY_PATH="$DRTV_PREFIX/lib:$VVENC_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+make -j4 drtv
+```
+
+For a local test, use Dream's `drm-video-rx` branch with VVdeC. In three
+terminals in the same working directory, start the receiver, modulator
+and content server in that order. Use an unused FIFO name and the absolute
+path to the selected Dream executable in `DREAM` in both Dream terminals.
+The example sends MDI only to localhost. The application marker FFFF is
+reserved for lab tests and has no broadcast assignment.
+
+```sh
+# Receiver. Open the DRM video viewer with Alt+U after service acquisition.
+mkfifo live.iq192
+"$DREAM" --mode-e -f "$PWD/live.iq192"
+
+# Modulator. No RF output.
+"$DREAM" -n -t --mode-e --mdiin 29827 --iq-out "$PWD/live.iq192"
+
+# Content server. Run from the WSCS root.
+examples/drtv-capture file /path/to/DRTV/vectors/sync.mkv | mdigen/mdigen-drtv examples/drtv.conf
+```
+
+The file source loops at programme speed. For live sources replace the
+last command with one of the following.
+
+```sh
+examples/drtv-capture stream http://127.0.0.1:8000/live.webm | mdigen/mdigen-drtv examples/drtv.conf
+examples/drtv-capture camera /dev/video0 hw:1,0 | mdigen/mdigen-drtv examples/drtv.conf
+```
+
+A stream must have both audio and video. For Icecast use a video-capable
+mount such as WebM, frequent key frames and an initial burst large enough
+to decode on join. Camera mode uses the host clock for V4L2 and ALSA.
+FFmpeg normalizes the picture cadence and resamples audio to the source
+timeline. The NUT input expects I420 followed by 48 kHz signed 16-bit
+little-endian PCM. Both start at zero on the same timeline.
+
+The two streams in `examples/services-drtv.xml` form a dedicated pair.
+Keep the FDK audio stream first, using `drtv:stdin` and an AAC configuration
+with 48 kHz encoder input. Place a single DRTV component second with packet
+ID zero and a 121-byte payload. Its `qp=38` selector sets the initial
+quantizer. The number of 124-byte packets available per logical frame
+comes from the XML allocation. The sample uses Mode E, 16-QAM, mono
+HE-AAC and ten packets per 100 ms. Restart to change the configuration.
+
+Set `DRTV_SIZE` (default 512x288), `DRTV_FPS` (8, 10, 12.5 or 15, default
+15) and `DRTV_CHANNELS` (1 or 2, matching the audio encoder) on the capture
+command. The raster remains fixed. VVenC adjusts quality and cadence per
+two-second sequence. Four seconds of acquisition and encoding plus two
+seconds of presentation lead give a nominal six-second programme delay,
+before channel and device buffering. WSCS primes the half-second input
+window before starting the frame clock, waiting at most one second after
+reading the NUT header. FDK reports its own encoder delay.
+A missed video deadline sends idle packets until the next complete IDR.
+Audio gaps become silence. On clean input EOF the mux drains buffered
+media and continues with idle packets and silence. Restart the pipeline
+to reconnect. A finite producer ending UDP causes Dream TX to time out.
+
+Run `python3 tests/drtv-live.py "$DREAM"` for a 12-second local test with
+a generated colour field and tone. It checks MDI, packet continuity and
+CRCs, video sequence starts, live I/Q demodulation and audio onset.

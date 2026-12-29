@@ -161,6 +161,14 @@ int main(int argc, char **argv)
             //cout << "Frame: " << mdigen.transmitted_frames << endl;
             monitored_file.wait();
         }
+        catch(const std::exception& e) {
+            cerr << e.what() << endl;
+            return 1;
+        }
+        catch(const string& e) {
+            cerr << e << endl;
+            return 1;
+        }
         catch(char const* e) {
             cerr << e << endl;
             cerr.flush();

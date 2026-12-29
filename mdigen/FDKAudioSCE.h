@@ -53,11 +53,11 @@ public:
 protected:
     void Close();
     bool OpenEncoder(int bitrate);
-    bool OpenSource();
+    virtual bool OpenSource();
     /* read n sample frames (interleaved, srcChannels each) at the source rate */
     bool ReadSource(std::vector<float>& pcm, size_t frames);
     /* one 200 or 400 ms block of 16 bit samples at the encoder rate, encChannels interleaved */
-    bool GetBlock(std::vector<int16_t>& block);
+    virtual bool GetBlock(std::vector<int16_t>& block);
     void BuildSuperFrame(std::vector<uint8_t>& out);
 
     void* hAacEncoder;

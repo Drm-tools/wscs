@@ -189,7 +189,7 @@ for the `mdigen` to use on air.
 ## Live DRTV audio and video
 
 The optional `mdigen-drtv` build uses the WSCS logical-frame clock to run
-the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/main/LIBDRTV.md)
+the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/main/docs/libdrtv.md)
 0.1.1 or later. A single FFmpeg process sends timestamped video and audio
 through a NUT pipe. No intermediate packet carousel or audio file is needed.
 The ordinary `mdigen` build retains its existing dependencies.

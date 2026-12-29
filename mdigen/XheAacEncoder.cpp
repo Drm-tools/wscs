@@ -378,6 +378,16 @@ bool XheEncoder::Start(int channels, int iSuperFrameBytes, vector<uint8_t>& stat
     return true;
 }
 
+bool XheEncoder::PrimingSamples(unsigned& samples) const
+{
+    int delay = 0;
+    if (!hEncoder || IIS_xHEAACEnc_GetParam(hEncoder, IIS_XHEAACENC_PARAMETER_PRIMING,
+            IIS_XHEAACENC_PARAM_INT, &delay, sizeof(delay)) >= IIS_XHEAACENC_ERROR_FIRST ||
+            delay < 0) return false;
+    samples = unsigned(delay);
+    return true;
+}
+
 bool XheEncoder::Process(const int16_t* pcm, size_t n, vector<vector<uint8_t> >& frames)
 {
     if (hEncoder == nullptr) return false;

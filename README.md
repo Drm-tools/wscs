@@ -190,7 +190,7 @@ for the `mdigen` to use on air.
 
 The optional `mdigen-drtv` build uses the WSCS logical-frame clock to run
 the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/main/docs/libdrtv.md)
-0.2.0 or later. A single FFmpeg process sends timestamped video and audio
+0.3.0 or later. A single FFmpeg process sends timestamped video and audio
 through a NUT pipe. No intermediate packet carousel or audio file is needed.
 The ordinary `mdigen` build retains its existing dependencies.
 
@@ -251,6 +251,19 @@ quantizer. The number of 124-byte packets available per logical frame
 comes from the XML allocation. The sample uses Mode E, 16-QAM, mono
 HE-AAC and ten packets per 100 ms. Restart to change the configuration.
 
+For compact HEVC with x265 enabled in libdrtv, set the video selector
+to `hevc:qp=36`. Use `vvc:qp=38` for compact VVC. A bare `qp=38` keeps
+the original VVC format. HEVC accepts QP 0 through 51 and VVC 0 through 63.
+
+For 10 kbit/s xHE-AAC in the Mode E example, set `audio_coding` to 3,
+`sbr` to 0, `sampling_rate` to 48000 and `audio_mode` to 0. Set audio
+`bytes_per_frame` to 140 and video `bytes_per_frame` to 1364 (11 packets).
+WSCS sends the USAC configuration in SDC type 9 and splits each 280-byte
+audio superframe across two logical frames. The 11.2 kbit/s allocation
+includes the variable border directory, CRCs and padding. Access units
+can span superframes. Only leading decoded priming samples shift the
+audio timeline.
+
 Set `DRTV_SIZE` (default 512x288), `DRTV_FPS` (8, 10, 12.5, 15, 25 or 30,
 default 15) and `DRTV_CHANNELS` (1 or 2, matching the audio encoder) on the
 capture command. The sample aspect defaults to 1:1. Set `DRTV_DAR` to
@@ -263,12 +276,12 @@ DRTV_SIZE=720x576 DRTV_FPS=25 DRTV_DAR=16:9 examples/drtv-capture file programme
 ```
 
 For 480p30 use `DRTV_SIZE=720x480 DRTV_FPS=30`. Use progressive input.
-The raster remains fixed. VVenC adjusts quality and cadence per two-second
+The raster remains fixed. The encoder adjusts quality and cadence per two-second
 sequence. Moving SD content can require a higher initial QP or a lower rate.
 
 Set `DRTV_BUFFER_SECONDS` on **mdigen-drtv** to an even value from 0 through
-60. The default adds ten seconds of transmitter buffering to the six-second
-programme delay. Set it to zero for the original delay. Audio and video
+60. HEVC defaults to zero extra seconds and VVC to ten, giving nominal
+programme delays of six and sixteen seconds respectively. Audio and video
 move together. A buffer covers temporary stalls. The encoder still needs
 to sustain one sequence every two seconds on average. At 480p30 or 576p25
 each pending raw interval uses about 30 MiB. The ten-second reserve allows
@@ -281,6 +294,10 @@ to reconnect. A finite producer ending UDP causes Dream TX to time out.
 Run `python3 tests/drtv-live.py "$DREAM"` for a 12-second local test with
 a generated colour field and tone. It checks MDI, packet continuity and
 CRCs, video sequence starts, live I/Q demodulation and audio onset.
+
+Run `python3 tests/drtv-live.py "$DREAM" --xhe` to exercise compact HEVC
+and xHE-AAC. This also checks the USAC frame border directory and the
+header and access unit CRCs across superframe boundaries.
 
 Run `python3 tests/drtv-live.py "$DREAM" --sd` for a 22-second 480p30
 loopback with a ten-second reserve and a three-second capture pause. It

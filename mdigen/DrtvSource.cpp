@@ -165,11 +165,17 @@ public:
     unsigned delay = 0;
     bool OpenSource() override
     {
-        AACENC_InfoStruct info{};
-        if (!hAacEncoder || encRate != 48000 ||
-            aacEncInfo(static_cast<HANDLE_AACENCODER>(hAacEncoder), &info) != AACENC_OK)
-            return false;
-        delay = info.nDelayCore;
+        if (encRate != 48000) return false;
+        if (isXhe) {
+            // Encoder lookahead is already buffered. Only decoded priming shifts PCM.
+            if (!xhe || !xhe->PrimingSamples(delay)) return false;
+        } else {
+            AACENC_InfoStruct info{};
+            if (!hAacEncoder ||
+                aacEncInfo(static_cast<HANDLE_AACENCODER>(hAacEncoder), &info) != AACENC_OK)
+                return false;
+            delay = info.nDelayCore;
+        }
         srcRate = encRate;
         srcChannels = encChannels;
         return true;
@@ -177,7 +183,8 @@ public:
     bool GetBlock(vector<int16_t>& block) override
     {
         block.swap(samples);
-        return block.size() == size_t(frameLength * numFrames * encChannels);
+        // USAC frame lengths are independent of the 200/400 ms input blocks.
+        return block.size() == size_t(current.mode_e ? 9600 : 19200) * encChannels;
     }
 };
 
@@ -194,18 +201,29 @@ public:
     drtv::Bytes packets;
     Programme(const ServiceComponent& a, const ServiceComponent& v)
     {
-        if (a.misconfiguration || v.misconfiguration || a.audio_coding != ServiceComponent::AUDIO_CODING_AAC ||
+        if (a.misconfiguration || v.misconfiguration ||
+            (a.audio_coding != ServiceComponent::AUDIO_CODING_AAC &&
+             a.audio_coding != ServiceComponent::AUDIO_CODING_XHE_AAC) ||
             a.source_selector != "drtv:stdin" || v.packet_size != 121 || v.packet_id != 0 ||
             v.data_unit_indicator != 1 || v.bytes_per_frame <= 0 || v.bytes_per_frame % 124 ||
             a.mode_e != v.mode_e)
             throw runtime_error("expected 48 kHz FDK input and dedicated 124-byte DRTV packets");
-        const string& sel = v.source_selector;
+        string sel = v.source_selector;
+        // A bare qp= selector keeps existing VVC packet streams compatible.
+        drtv::Format format = drtv::Format::legacy_vvc;
+        if (sel.compare(0,5,"hevc:") == 0) {
+            format = drtv::Format::hevc;
+            sel.erase(0,5);
+        } else if (sel.compare(0,4,"vvc:") == 0) {
+            format = drtv::Format::vvc;
+            sel.erase(0,4);
+        }
         if (sel.size() != 5 || sel.compare(0,3,"qp=") || sel.find_first_not_of("0123456789",3) != string::npos)
-            throw runtime_error("set the DRTV video source selector to qp=00 through qp=63");
+            throw runtime_error("expected [hevc:|vvc:]qp=NN as DRTV video source selector");
         const int qp = stoi(sel.substr(3));
         if (qp > 63) throw runtime_error("invalid DRTV quantizer");
         drtv::Profile p{a.mode_e ? 9000u : 36000u, unsigned(v.bytes_per_frame)/124,
-                        a.mode_e ? 2u : 1u};
+                        a.mode_e ? 2u : unsigned(format == drtv::Format::legacy_vvc), format};
         p.validate();
         frames = p.frames();
         bytes = a.bytes_per_frame;
@@ -213,7 +231,7 @@ public:
         if (audio.current.misconfiguration) throw runtime_error("cannot configure DRTV audio");
         const unsigned channels = a.audio_mode == 0 ? 1 : 2;
         const auto spec = input.open(channels,qp);
-        unsigned buffer = 10;
+        unsigned buffer = format == drtv::Format::hevc ? 0 : 10;
         if (const char* value = std::getenv("DRTV_BUFFER_SECONDS")) {
             const string text(value);
             if (text.empty() || text.size() > 2 || text.find_first_not_of("0123456789") != string::npos)

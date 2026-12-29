@@ -14,11 +14,17 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 dream = Path(sys.argv[1]).resolve()
 sd = sys.argv[2:] == ['--sd']
+xhe = sys.argv[2:] == ['--xhe']
+audio_bytes = 140 if xhe else 290
+packets = 11 if xhe else 10
 reserve = 10 if sd else 0
-frames = 120 + 10*reserve
+# Allow two more superframes for the USAC lookahead and final border.
+frames = (124 if xhe else 120) + 10*reserve
 env = dict(os.environ, QT_QPA_PLATFORM='offscreen', JACK_NO_START_SERVER='1',
            DRTV_SIZE='720x480' if sd else '256x144', DRTV_FPS='30' if sd else '15',
            DRTV_DAR='16:9' if sd else '', DRTV_BUFFER_SECONDS=str(reserve), DRTV_CHANNELS='1')
+if xhe:
+    del env['DRTV_BUFFER_SECONDS']  # Check the HEVC default.
 
 
 def start(args, **kw):
@@ -27,7 +33,43 @@ def start(args, **kw):
     return p
 
 
+def check_usac(stream):
+    # Reassemble 200 ms superframes and read the reverse border directory.
+    payload = bytearray()
+    starts = []
+    counts = set()
+    crossed = False
+    for pos in range(0, len(stream), 2*audio_bytes):
+        sf = stream[pos:pos+2*audio_bytes]
+        crc = 0xff ^ sf[0]
+        for _ in range(8):
+            crc = ((crc << 1) ^ (0x1d if crc & 0x80 else 0)) & 0xff
+        assert sf[1] == (crc ^ 0xff)
+        count = sf[0] >> 4
+        counts.add(count)
+        size = len(sf)-2-2*count
+        for n in range(count):
+            entry = int.from_bytes(sf[-2*n-2:len(sf)-2*n], 'big')
+            assert entry & 15 == count
+            offset = entry >> 4
+            if offset >= 0xffe:
+                offset -= 4096
+            assert offset < size
+            crossed |= n == 0 and offset != 0 and bool(starts)
+            start = len(payload)+offset
+            assert start >= 0 and (not starts or start > starts[-1])
+            starts.append(start)
+        payload.extend(sf[2:2+size])
+    assert crossed and len(counts) > 1
+    # The last AU needs a border from the next superframe.
+    for a, b in zip(starts, starts[1:]):
+        assert b-a > 2
+        assert binascii.crc_hqx(payload[a:b-2], 0xffff) ^ 0xffff == int.from_bytes(payload[b-2:b], 'big')
+    print(f'{len(starts)-1} complete USAC access units, header and audio CRCs verified')
+
+
 def check_mdi(data):
+    audio = bytearray()
     for i in range(frames):
         size = int.from_bytes(data[2:6], 'big') + 12
         af, data = data[:size], data[size:]
@@ -39,19 +81,22 @@ def check_mdi(data):
             bits = int.from_bytes(af[pos+4:pos+8], 'big')
             tags[af[pos:pos+4]] = af[pos+8:pos+8+bits//8]
             pos += 8 + bits//8
-        assert len(tags[b'str0']) == 290
+        assert len(tags[b'str0']) == audio_bytes
+        audio.extend(tags[b'str0'])
         video = tags[b'str1']
-        assert len(video) == 1240
-        for slot in range(10):
+        assert len(video) == packets*124
+        for slot in range(packets):
             pkt = video[124*slot:124*(slot+1)]
-            assert pkt[0] & 7 == (10*i+slot) % 8
+            assert pkt[0] & 7 == (packets*i+slot) % 8
             assert binascii.crc_hqx(pkt[:-2], 0xffff) ^ 0xffff == int.from_bytes(pkt[-2:], 'big')
             if i < 40 + 10*reserve:
                 assert pkt[1:3] == b'\x01\x00'
             elif not i % 20 and slot == 0:
                 header = pkt[2:] if pkt[0] & 8 else pkt[1:]
-                assert header[0] == 0x13 and int.from_bytes(header[4:8], 'big') == 180000
+                assert header[0] == (0x2b if xhe else 0x13) and int.from_bytes(header[4:8], 'big') == 180000
     assert not data
+    if xhe:
+        check_usac(audio)
 
 
 with tempfile.TemporaryDirectory() as name:
@@ -63,6 +108,10 @@ with tempfile.TemporaryDirectory() as name:
         sock.bind(('127.0.0.1', 0))
         port = str(sock.getsockname()[1])
     xml = (root/'examples/services-drtv.xml').read_text().replace('29827', port)
+    if xhe:
+        xml = xml.replace('<audio_coding>0</audio_coding><sbr>1</sbr><sampling_rate>24000',
+                          '<audio_coding>3</audio_coding><sbr>0</sbr><sampling_rate>48000')
+        xml = xml.replace('>290<', '>140<').replace('>1240<', '>1364<').replace('>qp=38<', '>hevc:qp=36<')
     xml = xml.replace('</mdi_destinations>',
                       '<mdi_destination>dcp.file://dump.mdi</mdi_destination></mdi_destinations>')
     (work/'examples').mkdir()
@@ -97,6 +146,10 @@ with tempfile.TemporaryDirectory() as name:
                     print(p.stderr.read().decode(), file=sys.stderr)
             raise
         log = mux.communicate(timeout=3)[1].decode()
+        if xhe:
+            assert b'DecOpen xHE-AAC' in status, status
+            assert 'programme delay 6 s' in log, log
+            assert 'xHE-AAC encoder: 1 channel(s), 10000 bit/s' in log, log
         if sd:
             assert '720x480 30 fps, SAR 32:27, programme delay 16 s' in log, log
             assert 'pictures=60' in log, log
@@ -111,7 +164,8 @@ with tempfile.TemporaryDirectory() as name:
         first = next(i for i, x in enumerate(samples) if abs(x) > 400)
         assert 5.95 + reserve < first/48000 < 6.2 + reserve and len(samples) >= (11+reserve)*48000, (first, len(samples))
         check_mdi((work/'dump.mdi').read_bytes())
-        print(f'{frames} live frames, 4 video intervals, decoded audio onset {first/48000:.3f} s')
+        print(f'{frames} live frames, {(frames-40-10*reserve)//20} complete video intervals, '
+              f'decoded audio onset {first/48000:.3f} s')
     finally:
         for p in reversed(processes):
             if p.poll() is None:

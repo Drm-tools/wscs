@@ -190,7 +190,7 @@ for the `mdigen` to use on air.
 
 The optional `mdigen-drtv` build uses the WSCS logical-frame clock to run
 the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/main/docs/libdrtv.md)
-0.1.1 or later. A single FFmpeg process sends timestamped video and audio
+0.2.0 or later. A single FFmpeg process sends timestamped video and audio
 through a NUT pipe. No intermediate packet carousel or audio file is needed.
 The ordinary `mdigen` build retains its existing dependencies.
 
@@ -251,14 +251,28 @@ quantizer. The number of 124-byte packets available per logical frame
 comes from the XML allocation. The sample uses Mode E, 16-QAM, mono
 HE-AAC and ten packets per 100 ms. Restart to change the configuration.
 
-Set `DRTV_SIZE` (default 512x288), `DRTV_FPS` (8, 10, 12.5 or 15, default
-15) and `DRTV_CHANNELS` (1 or 2, matching the audio encoder) on the capture
-command. The raster remains fixed. VVenC adjusts quality and cadence per
-two-second sequence. Four seconds of acquisition and encoding plus two
-seconds of presentation lead give a nominal six-second programme delay,
-before channel and device buffering. WSCS primes the half-second input
-window before starting the frame clock, waiting at most one second after
-reading the NUT header. FDK reports its own encoder delay.
+Set `DRTV_SIZE` (default 512x288), `DRTV_FPS` (8, 10, 12.5, 15, 25 or 30,
+default 15) and `DRTV_CHANNELS` (1 or 2, matching the audio encoder) on the
+capture command. The sample aspect defaults to 1:1. Set `DRTV_DAR` to
+`4:3` or `16:9` for anamorphic SD. The capture filter preserves the source
+display ratio with padding and passes the sample geometry through NUT.
+
+```sh
+DRTV_SIZE=720x576 DRTV_FPS=25 DRTV_DAR=16:9 examples/drtv-capture file programme.mkv | \
+  DRTV_BUFFER_SECONDS=10 mdigen/mdigen-drtv examples/drtv.conf
+```
+
+For 480p30 use `DRTV_SIZE=720x480 DRTV_FPS=30`. Use progressive input.
+The raster remains fixed. VVenC adjusts quality and cadence per two-second
+sequence. Moving SD content can require a higher initial QP or a lower rate.
+
+Set `DRTV_BUFFER_SECONDS` on **mdigen-drtv** to an even value from 0 through
+60. The default adds ten seconds of transmitter buffering to the six-second
+programme delay. Set it to zero for the original delay. Audio and video
+move together. A buffer covers temporary stalls. The encoder still needs
+to sustain one sequence every two seconds on average. At 480p30 or 576p25
+each pending raw interval uses about 30 MiB. The ten-second reserve allows
+six waiting intervals. FDK reports its own encoder delay.
 A missed video deadline sends idle packets until the next complete IDR.
 Audio gaps become silence. On clean input EOF the mux drains buffered
 media and continues with idle packets and silence. Restart the pipeline
@@ -267,3 +281,8 @@ to reconnect. A finite producer ending UDP causes Dream TX to time out.
 Run `python3 tests/drtv-live.py "$DREAM"` for a 12-second local test with
 a generated colour field and tone. It checks MDI, packet continuity and
 CRCs, video sequence starts, live I/Q demodulation and audio onset.
+
+Run `python3 tests/drtv-live.py "$DREAM" --sd` for a 22-second 480p30
+loopback with a ten-second reserve and a three-second capture pause. It
+checks the 16:9 signalling at the WSCS input, video sequence starts, audio
+onset and the absence of reported late encodes, overflows or missing PCM.

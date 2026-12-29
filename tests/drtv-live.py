@@ -4,15 +4,21 @@ import binascii
 import os
 from pathlib import Path
 import re
+import signal
 import socket
+import time
 import subprocess as sp
 import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
 dream = Path(sys.argv[1]).resolve()
+sd = sys.argv[2:] == ['--sd']
+reserve = 10 if sd else 0
+frames = 120 + 10*reserve
 env = dict(os.environ, QT_QPA_PLATFORM='offscreen', JACK_NO_START_SERVER='1',
-           DRTV_SIZE='256x144', DRTV_FPS='15', DRTV_CHANNELS='1')
+           DRTV_SIZE='720x480' if sd else '256x144', DRTV_FPS='30' if sd else '15',
+           DRTV_DAR='16:9' if sd else '', DRTV_BUFFER_SECONDS=str(reserve), DRTV_CHANNELS='1')
 
 
 def start(args, **kw):
@@ -22,7 +28,7 @@ def start(args, **kw):
 
 
 def check_mdi(data):
-    for i in range(120):
+    for i in range(frames):
         size = int.from_bytes(data[2:6], 'big') + 12
         af, data = data[:size], data[size:]
         assert af[:2] == b'AF' and len(af) == size
@@ -40,7 +46,7 @@ def check_mdi(data):
             pkt = video[124*slot:124*(slot+1)]
             assert pkt[0] & 7 == (10*i+slot) % 8
             assert binascii.crc_hqx(pkt[:-2], 0xffff) ^ 0xffff == int.from_bytes(pkt[-2:], 'big')
-            if i < 40:
+            if i < 40 + 10*reserve:
                 assert pkt[1:3] == b'\x01\x00'
             elif not i % 20 and slot == 0:
                 header = pkt[2:] if pkt[0] & 8 else pkt[1:]
@@ -61,7 +67,7 @@ with tempfile.TemporaryDirectory() as name:
                       '<mdi_destination>dcp.file://dump.mdi</mdi_destination></mdi_destinations>')
     (work/'examples').mkdir()
     (work/'examples/services-drtv.xml').write_text(xml)
-    conf = (root/'examples/drtv.conf').read_text().replace('</drm>', '<max_frames>119</max_frames></drm>')
+    conf = (root/'examples/drtv.conf').read_text().replace('</drm>', f'<max_frames>{frames-1}</max_frames></drm>')
     (work/'drtv.conf').write_text(conf)
     sp.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=blue:s=256x144:r=15',
             '-f', 'lavfi', '-i', 'sine=frequency=997:sample_rate=48000', '-t', '4',
@@ -76,13 +82,24 @@ with tempfile.TemporaryDirectory() as name:
                     stdout=sp.DEVNULL, stderr=sp.PIPE)
         source.stdout.close()
         try:
-            pcm, status = rx.communicate(timeout=23)
+            if sd:
+                # Stall the capture process after the source clock has started.
+                time.sleep(2)
+                source.send_signal(signal.SIGSTOP)
+                try:
+                    time.sleep(3)
+                finally:
+                    source.send_signal(signal.SIGCONT)
+            pcm, status = rx.communicate(timeout=23+reserve)
         except sp.TimeoutExpired:
             for p in (mux, tx):
                 if p.poll() is not None:
                     print(p.stderr.read().decode(), file=sys.stderr)
             raise
         log = mux.communicate(timeout=3)[1].decode()
+        if sd:
+            assert '720x480 30 fps, SAR 32:27, programme delay 16 s' in log, log
+            assert 'pictures=60' in log, log
         assert mux.returncode == 0 and not re.search(r'(?:overflow|late|replaced|missing_pcm)=[1-9]', log), log
         # The finite test producer stops sending UDP after the final frame.
         txlog = tx.communicate(timeout=4)[1]
@@ -92,9 +109,9 @@ with tempfile.TemporaryDirectory() as name:
         if sys.byteorder != 'little':
             samples.byteswap()
         first = next(i for i, x in enumerate(samples) if abs(x) > 400)
-        assert 5.95 < first/48000 < 6.2 and len(samples) >= 11*48000, (first, len(samples))
+        assert 5.95 + reserve < first/48000 < 6.2 + reserve and len(samples) >= (11+reserve)*48000, (first, len(samples))
         check_mdi((work/'dump.mdi').read_bytes())
-        print('120 live frames, 4 video intervals, decoded audio onset %.3f s' % (first/48000))
+        print(f'{frames} live frames, 4 video intervals, decoded audio onset {first/48000:.3f} s')
     finally:
         for p in reversed(processes):
             if p.poll() is None:

@@ -9,6 +9,7 @@ extern "C" {
 }
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <condition_variable>
 #include <memory>
 #include <poll.h>
@@ -128,10 +129,14 @@ public:
             a->ch_layout.nb_channels != int(channels))
             throw runtime_error("expected planar I420 video followed by matching 48 kHz s16le audio");
         const auto fps = stream->avg_frame_rate.num ? stream->avg_frame_rate : stream->r_frame_rate;
-        for (unsigned n : {16u,20u,25u,30u})
+        for (unsigned n : drtv::picture_counts)
             if (fps.den > 0 && av_cmp_q(fps, {int(n),2}) == 0) pictures = n;
-        if (!pictures) throw runtime_error("expected 8, 10, 12.5 or 15 fps in the NUT header");
-        return {unsigned(v->width),unsigned(v->height),pictures,qp};
+        if (!pictures) throw runtime_error("expected 8, 10, 12.5, 15, 25 or 30 fps in the NUT header");
+        drtv::Video spec{unsigned(v->width),unsigned(v->height),pictures,qp};
+        const auto sar = av_guess_sample_aspect_ratio(format, stream, nullptr);
+        if (sar.num > 0 && sar.den > 0)
+            spec.sar = {unsigned(sar.num), unsigned(sar.den)};
+        return spec;
     }
 
     void start(drtv::Live& live)
@@ -208,9 +213,17 @@ public:
         if (audio.current.misconfiguration) throw runtime_error("cannot configure DRTV audio");
         const unsigned channels = a.audio_mode == 0 ? 1 : 2;
         const auto spec = input.open(channels,qp);
-        live.reset(new drtv::Live(p, spec, channels, audio.delay));
+        unsigned buffer = 10;
+        if (const char* value = std::getenv("DRTV_BUFFER_SECONDS")) {
+            const string text(value);
+            if (text.empty() || text.size() > 2 || text.find_first_not_of("0123456789") != string::npos)
+                throw runtime_error("DRTV_BUFFER_SECONDS must be an even number from 0 to 60");
+            buffer = unsigned(stoi(text));
+        }
+        live.reset(new drtv::Live(p, spec, channels, audio.delay, buffer));
         cerr << "DRTV: " << spec.width << "x" << spec.height << " " << spec.pictures/2.
-             << " fps, encoder advance " << audio.delay << " samples, budget " << p.budget() << endl;
+             << " fps, SAR " << spec.sar.width << ":" << spec.sar.height
+             << ", programme delay " << 6 + buffer << " s, encoder advance " << audio.delay << " samples, budget " << p.budget() << endl;
         input.start(*live);
     }
 

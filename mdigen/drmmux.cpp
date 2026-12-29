@@ -99,8 +99,6 @@ void DrmMux::ReConfigure(const DrmMuxConfig& config, unsigned int initial_reconf
     // so that it is known for the SDC of this configuration and of the next one
     for(size_t i=0; i<wanted.stream.size(); i++) {
         Stream& st = wanted.stream[i];
-        for (ServiceComponent& component : st.component)
-            component.mode_e = wanted.channel.robustness_mode == 4;
         if(st.stream_type != Stream::audio || st.component.empty())
             continue;
         ServiceComponent& c = st.component[0];

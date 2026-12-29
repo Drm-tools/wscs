@@ -212,16 +212,29 @@ void Stream::PutParams(xmlTextWriterPtr writer)
         component[i].Configuration(writer);
     }
     xmlTextWriterEndElement(writer);
-    PutEnum(writer, "error_protection", PROTECTION_LEVELS, error_protection);
-    xmlTextWriterStartComment(writer);
-    xmlTextWriterWriteString(writer, BAD_CAST
-                             "The value of the bytes_per_frame tag represents the total number of bytes");
-    xmlTextWriterWriteString(writer, BAD_CAST
-                             " in the MSC for this stream, including for audio streams, 4 bytes for");
-    xmlTextWriterWriteString(writer, BAD_CAST " text messages if these are active.");
-    xmlTextWriterEndComment(writer);
+    const bool mode_e = !component.empty() && component.front().mode_e;
+    if (mode_e) {
+        xmlTextWriterWriteComment(writer, BAD_CAST
+            "Mode E requires error_protection=eep and bytes_better_protected=0.");
+        PutString(writer, "error_protection", PROTECTION_LEVELS[error_protection]);
+        xmlTextWriterWriteComment(writer, BAD_CAST
+            "bytes_per_frame counts MSC bytes per 100 ms. Set one stream to 0 to use the "
+            "remaining capacity. Audio uses two frames per 200 ms superframe, up to 4096 "
+            "audio bytes after subtracting 4 bytes per frame when text is enabled.");
+    } else {
+        PutEnum(writer, "error_protection", PROTECTION_LEVELS, error_protection);
+        xmlTextWriterWriteComment(writer, BAD_CAST
+            "The value of the bytes_per_frame tag represents the total number of bytes"
+            " in the MSC for this stream, including for audio streams, 4 bytes for"
+            " text messages if these are active.");
+    }
     PutUnsigned(writer, "bytes_per_frame", bytes_per_frame);
     PutUnsigned(writer, "bytes_better_protected", bytes_better_protected);
-    if(packet_size!=-1)
+    if(packet_size!=-1) {
+        if (mode_e)
+            xmlTextWriterWriteComment(writer, BAD_CAST
+                "packet_length is the data field in bytes (1 to 255). Allow 3 extra bytes "
+                "per packet for the header and CRC. At least one packet must fit per frame.");
         PutUnsigned(writer, "packet_length", packet_size);
+    }
 }

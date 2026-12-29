@@ -156,6 +156,17 @@ void DrmMuxConfig::ReConfigure(xmlNodePtr config)
                 return;
             }
         }
+        // Both the XML export and the encoders need the logical frame duration.
+        for (ServiceComponent& component : stream[i].component) {
+            component.mode_e = channel.robustness_mode == 4;
+            if (!component.mode_e && component.type == ServiceComponent::audio_sce &&
+                component.audio_coding == ServiceComponent::AUDIO_CODING_AAC &&
+                component.audio_sampling_rate == 48000) {
+                cerr << "A 48000 Hz AAC core requires Mode E" << endl;
+                misconfiguration = true;
+                return;
+            }
+        }
         stream[i].PostReConfigure();
     }
     // resolve the schedule & region references

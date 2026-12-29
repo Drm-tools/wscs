@@ -279,8 +279,9 @@ void ServiceComponent::AudioReConfigure(xmlNodePtr config)
             cerr << "missing audio mode" << endl;
             misconfiguration=true;
         }
-        if(audio_sampling_rate!=12000
-                && audio_sampling_rate!=24000) {
+        // DrmMuxConfig checks the subset allowed by the selected robustness mode.
+        if(audio_sampling_rate!=12000 && audio_sampling_rate!=24000
+                && audio_sampling_rate!=48000) {
             misconfiguration=true;
             cerr << "bad sample rate" << endl;
         }
@@ -348,7 +349,17 @@ void ServiceComponent::AudioGetParams(xmlNodePtr n)
 
 void ServiceComponent::AudioPutParams(xmlTextWriterPtr writer)
 {
-    PutUnsignedEnum(writer, "audio_coding", CoderType, audio_coding);
+    if (mode_e) {
+        xmlTextWriterWriteComment(writer, BAD_CAST
+            "Mode E requires implementor='fdk'. Set audio_coding to 0 for AAC or 3 for xHE-AAC.");
+        PutUnsigned(writer, "audio_coding", audio_coding);
+        xmlTextWriterWriteComment(writer, BAD_CAST
+            "AAC sampling_rate is the core rate in Hz. Use 24000 with optional SBR or 48000 "
+            "with sbr=0. For xHE-AAC use 48000 and sbr=0. "
+            "audio_mode values are 0 = mono, 1 = parametric stereo (AAC with sbr=1), 2 = stereo.");
+    } else {
+        PutUnsignedEnum(writer, "audio_coding", CoderType, audio_coding);
+    }
     PutBool(writer, "sbr", SBR);
     PutUnsigned(writer, "sampling_rate", audio_sampling_rate);
     PutUnsigned(writer, "audio_mode", audio_mode);
@@ -430,7 +441,11 @@ void ServiceComponent::DataPutParams(xmlTextWriterPtr writer)
     PutUnsigned(writer, "application_domain", application_domain);
     PutHexBinary(writer, "application_data", application_data);
     PutUnsigned(writer, "data_unit_indicator", data_unit_indicator);
-    PutUnsigned(writer, "target_bitrate", target_bitrate);
+    if (mode_e)
+        xmlTextWriterWriteComment(writer, BAD_CAST
+            "Optional target_bitrate in bits per second. Omit to share the remaining capacity.");
+    if (target_bitrate >= 0)
+        PutUnsigned(writer, "target_bitrate", target_bitrate);
     string msg;
     if(!DataValidate(msg)) {
         xmlTextWriterStartComment(writer);
@@ -441,5 +456,6 @@ void ServiceComponent::DataPutParams(xmlTextWriterPtr writer)
     xmlTextWriterStartComment(writer);
     xmlTextWriterWriteFormatString(writer, "packet length %d", packet_size);
     xmlTextWriterWriteFormatString(writer, ", id %d", packet_id);
+    xmlTextWriterEndComment(writer);
 #endif
 }

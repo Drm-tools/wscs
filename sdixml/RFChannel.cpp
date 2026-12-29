@@ -187,10 +187,15 @@ void RFChannel::PutParams(xmlTextWriterPtr writer)
     Persist::PutParams(writer);
     PutUnsignedEnum(writer, "robustness_mode", ROBMODES, robustness_mode);
     if (robustness_mode == 4) {
-        xmlTextWriterWriteComment(writer, BAD_CAST "Mode E: 0 = 100 kHz, MSC 0 = 16-QAM, 3 = 4-QAM");
-        PutUnsigned(writer, "spectrum_occupancy", spectral_occupancy);
-        PutUnsigned(writer, "interleaver_depth", interleaver_depth);
-        PutUnsigned(writer, "msc_mode", msc_mode);
+        // ES 201 980 section 6.3.3, RM flag 1. Both SDC modes use 4-QAM.
+        static const char* const occupancy[] = {"100 kHz", NULL};
+        static const char* const depth[] = {"600 ms", NULL};
+        static const char* const msc[] = {"16-QAM", "reserved", "reserved", "4-QAM", NULL};
+        static const char* const sdc[] = {"4-QAM, code rate 1/2", "4-QAM, code rate 1/4", NULL};
+        PutUnsignedEnum(writer, "spectrum_occupancy", occupancy, spectral_occupancy);
+        PutUnsignedEnum(writer, "interleaver_depth", depth, interleaver_depth);
+        PutUnsignedEnum(writer, "msc_mode", msc, msc_mode);
+        PutUnsignedEnum(writer, "sdc_mode", sdc, sdc_mode);
     } else {
         xmlTextWriterStartComment(writer);
         xmlTextWriterWriteFormatString(writer,
@@ -201,11 +206,13 @@ void RFChannel::PutParams(xmlTextWriterPtr writer)
         PutUnsigned(writer, "spectrum_occupancy", spectral_occupancy);
         PutUnsignedEnum(writer, "interleaver_depth", INTERLEAVINGS, interleaver_depth);
         PutUnsignedEnum(writer, "msc_mode", MSC_MODES, msc_mode);
+        PutUnsignedEnum(writer, "sdc_mode", SDC_MODES, sdc_mode);
     }
-    PutUnsignedEnum(writer, "sdc_mode", SDC_MODES, sdc_mode);
     xmlTextWriterStartElement(writer, BAD_CAST "msc_protection_level");
     if (robustness_mode == 4) {
-        xmlTextWriterWriteComment(writer, BAD_CAST "Mode E EEP: part_b selects protection level 0 to 3");
+        xmlTextWriterWriteComment(writer, BAD_CAST
+            "Mode E uses equal error protection (EEP). part_b selects the protection level "
+            "from 0 (most protection) to 3 (most capacity). part_a and hierarchical are unused.");
     } else {
         xmlTextWriterStartComment(writer);
         xmlTextWriterWriteString(writer, BAD_CAST "part_a, part_b and hierarchical protection levels\n");

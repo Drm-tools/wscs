@@ -37,7 +37,10 @@ The examples are in [`examples/`](examples). Each is a complete services file; c
     cd examples && ../mdigen/mdigen mdigen.conf
 
 Relative paths, in `mdigen.conf` and in the services file, are taken from the current directory.
-`mdigen` also writes `processed.xml` and `test.xml` (the configuration as it read it) there.
+`mdigen` writes `processed.xml` after expanding XInclude and `test.xml` with
+parameter comments and resolved stream sizes. To reuse the annotated
+configuration, copy `test.xml` to a new name and point `main_config` at
+the copy. Each configuration load overwrites both generated files.
 
 ## DRM+ over MDI
 
@@ -60,7 +63,7 @@ Pass the path to Dream as an argument to also check audio and slideshow recovery
 [TS 102 820 V4.1.1](https://www.etsi.org/deliver/etsi_ts/102800_102899/102820/04.01.01_60/ts_102820v040101p.pdf)
 uses DMDI version 1.0 and four 100 ms packets per Mode E transmission superframe.
 Use robustness 4, occupancy 0, interleaver 0, MSC 3 (4-QAM) or 0 (16-QAM),
-SDC 1 (robust) or 0, and EEP with protection level 0–3 in part B.
+SDC 1 (4-QAM, rate 1/4) or 0 (4-QAM, rate 1/2), and EEP with protection level 0–3 in part B.
 Stream sizes are bytes per 100 ms. Each audio superframe spans two packets.
 Use a 24 kHz AAC core with optional SBR, 48 kHz AAC without SBR, or 48 kHz
 xHE-AAC. One audio superframe is limited to 4096 bytes here. Use another
@@ -79,7 +82,7 @@ In the audio component:
 - DRM30 `sampling_rate`: 12000 or 24000 (the AAC rate; with SBR the encoder runs at twice that); 48000 for xHE-AAC
 - xHE-AAC: `audio_mode` 0 (mono) or 2 (stereo, parametric at low rates), `sbr` 0. The SDC audio entity
   carries the xHEAACStaticConfig() which `mdigen` gets from the encoder. The 4-QAM SDC does not have room
-  for it on the narrow channels and in mode D: use `sdc_mode` 0 (16-QAM)
+  for it on narrow DRM30 channels and in mode D. Use `sdc_mode` 0 (16-QAM) there.
 - `source_selector`: `file:/path/audio.wav` (any libsndfile format, looped, resampled) or
   `alsa:<device>` (live capture)
 

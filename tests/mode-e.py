@@ -87,21 +87,41 @@ def check(frames, xhe):
     assert b'DRM+ from WSCS' in text
 
 
-def run(work, xhe):
+def run(work, profile):
+    xhe = profile == "xHE-AAC"
     config = (ROOT / 'examples/services-mode-e.xml').read_text()
     if xhe:
         for key, value in [('msc_mode', 0), ('sdc_mode', 0), ('audio_coding', 3),
                            ('sbr', 0), ('sampling_rate', 48000)]:
             config = re.sub(f'<{key}>[0-9]+', f'<{key}>{value}', config)
-    (work / 'services.xml').write_text(config)
-    count = 64 if DREAM else 8
-    (work / 'mdigen.conf').write_text(
-        '<drm><main_config>services.xml</main_config><utco>0</utco>'
-        f'<max_frames>{count-1}</max_frames></drm>')
-    subprocess.run([ROOT/'mdigen/mdigen', work/'mdigen.conf'], cwd=work, check=True, timeout=20)
-    frames = list(packets((work/'dump.mdi').read_bytes()))
-    assert len(frames) == count
-    check(frames, xhe)
+    elif profile == "AAC-LC":
+        config = config.replace('<sbr>1', '<sbr>0').replace('<sampling_rate>24000', '<sampling_rate>48000')
+    # Operators copy the annotated export into service. Check the comments
+    # and run mdigen again using that copy, including the resolved MSC sizes.
+    for source, count in [('services.xml', 8), ('annotated.xml', 64 if DREAM else 8)]:
+        (work / source).write_text(config)
+        (work / 'mdigen.conf').write_text(
+            f'<drm><main_config>{source}</main_config><utco>0</utco>'
+            f'<max_frames>{count-1}</max_frames></drm>')
+        for name in ('test.xml', 'dump.mdi'):
+            (work / name).unlink(missing_ok=True)
+        result = subprocess.run([ROOT/'mdigen/mdigen', work/'mdigen.conf'], cwd=work,
+                                stderr=subprocess.PIPE, check=True, timeout=20)
+        assert b'bad sample rate' not in result.stderr, result.stderr
+        frames = list(packets((work/'dump.mdi').read_bytes()))
+        assert len(frames) == count
+        check(frames, xhe)
+        exported = (work / 'test.xml').read_text()
+        if source == 'annotated.xml':
+            assert exported == config
+        comments = ' '.join(re.findall(r'<!--(.*?)-->', exported, re.S))
+        for value in ('4 = mode_e', '0 = 100 kHz', '0 = 600 ms', '3 = 4-QAM',
+                      '0 = 4-QAM, code rate 1/2', '1 = 4-QAM, code rate 1/4',
+                      'error_protection=eep', 'bytes_better_protected=0',
+                      '100 ms', '200 ms', '48000', 'parametric stereo', 'packet_length'):
+            assert value in comments, value
+        assert 'eep_high' not in comments and '(undefined)' not in exported
+        config = exported
     if not DREAM:
         return
     subprocess.run([DREAM, '-n', '-t', '--mode-e', '--mdiin', 'dump.mdi', '--iq-out',
@@ -133,5 +153,5 @@ with tempfile.TemporaryDirectory() as directory:
     with wave.open(str(work/'audio.wav'), 'wb') as audio:
         audio.setparams((1, 2, 48000, 0, 'NONE', ''))
         audio.writeframes(pcm.tobytes())
-    for xhe in (False, True):
-        run(work, xhe)
+    for profile in ("HE-AAC", "AAC-LC", "xHE-AAC"):
+        run(work, profile)

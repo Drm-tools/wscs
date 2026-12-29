@@ -192,9 +192,11 @@ bool FDKAudioSCE::OpenSource()
 void FDKAudioSCE::ReConfigure(const ServiceComponent& input)
 {
     secondHalf.clear();
-    ServiceComponent config(input);
+    // Keep the input and XML allocation in logical frames. Only the encoder
+    // needs both 100 ms audio halves together, with text already removed.
+    ServiceComponent config = input;
     if (config.mode_e)
-        config.bytes_per_frame *= 2; // text already removed by Stream::PostReConfigure
+        config.bytes_per_frame *= 2;
     ServiceComponentEncoder::ReConfigure(config);
     Close();
     misconfigured = true;

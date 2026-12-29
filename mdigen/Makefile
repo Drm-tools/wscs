@@ -60,9 +60,10 @@ check-packet-file: ../tests/packet-file.cpp PacketFileSCE.o PacketSCE.o packeten
 
 # Opt-in live A/V build. Keep the ordinary mdigen free of VVC/FFmpeg dependencies.
 DRTV_PREFIX ?= /usr/local
-VVENC_PREFIX ?= /usr/local
+# Use the system package unless a local codec build was selected.
+VVENC_LIBS = $(if $(VVENC_PREFIX),-L$(VVENC_PREFIX)/lib -lvvenc,$(shell pkg-config --libs libvvenc))
 DRTV_FLAGS = $(CXXFLAGS) -std=c++17 -I$(DRTV_PREFIX)/include $(shell pkg-config --cflags libavformat libavcodec libavutil)
-DRTV_LIBS = -L$(DRTV_PREFIX)/lib -L$(VVENC_PREFIX)/lib -ldrtv -lvvenc -lz -pthread $(shell pkg-config --libs libavformat libavcodec libavutil)
+DRTV_LIBS = -L$(DRTV_PREFIX)/lib -ldrtv $(VVENC_LIBS) -lz -pthread $(shell pkg-config --libs libavformat libavcodec libavutil)
 FDKAudioSCE.o: FDKAudioSCE.h
 msc-drtv.o: msc.cpp DrtvSource.h
 	$(CPP) $(DRTV_FLAGS) -DHAVE_DRTV -c $< -o $@

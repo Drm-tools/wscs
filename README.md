@@ -194,19 +194,22 @@ the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/main/d
 through a NUT pipe. No intermediate packet carousel or audio file is needed.
 The ordinary `mdigen` build retains its existing dependencies.
 
-On Linux, build and install libdrtv and VVenC first. In addition to the
+On Debian 13 (trixie) with the [Hermes repository](https://debian.hermes.radio/hermes/)
+configured, install `libvvenc-dev` and then build libdrtv. In addition to the
 usual WSCS dependencies, install FFmpeg 6 or later with development files
 for libavformat, libavcodec and libavutil, pkg-config and a C++17 compiler.
-From the WSCS root, set the two paths to the actual installation prefixes.
+From the WSCS root, set the libdrtv installation prefix.
 
 ```sh
 export DRTV_PREFIX=/path/to/DRTV/build/local
-export VVENC_PREFIX=/path/to/DRTV/vvc-local
-export LD_LIBRARY_PATH="$DRTV_PREFIX/lib:$VVENC_PREFIX/lib:${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="$DRTV_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 make -j4 drtv
 ```
 
-For a local test, use Dream's `drm-video-rx` branch with VVdeC. In three
+For a local VVenC build, set `VVENC_PREFIX` to its installation prefix and
+prepend `$VVENC_PREFIX/lib` to `LD_LIBRARY_PATH` before building and running.
+
+For a local test, use Dream's `drm-video-rx` branch with `libvvdec-dev`. In three
 terminals in the same working directory, start the receiver, modulator
 and content server in that order. Use an unused FIFO name and the absolute
 path to the selected Dream executable in `DREAM` in both Dream terminals.

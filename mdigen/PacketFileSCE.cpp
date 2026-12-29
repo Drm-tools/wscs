@@ -76,6 +76,12 @@ void PacketFileSCE::ReConfigure(const ServiceComponent& config)
         stopWatching();
 #endif
     startRead();
+    // Complete initial validation before the multiplex clock starts.
+    // Deferring a batch to each NextFrame would insert empty frames ahead
+    // of timed data while the associated audio already advances. Reloads
+    // during playback still use one batch per call and retain the old data.
+    while (input.is_open())
+        readBatch();
 }
 
 bool PacketFileSCE::changed()

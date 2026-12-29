@@ -98,3 +98,7 @@ $(CLEANDIRS):
 .PHONY: subdirs $(TESTDIRS)
 .PHONY: subdirs $(CLEANDIRS)
 .PHONY: all install clean test fdk-aac clean-fdk-aac
+
+.PHONY: check-fdk-reconfigure
+check-fdk-reconfigure: build-mdigen
+	$(MAKE) -C mdigen check-fdk-reconfigure

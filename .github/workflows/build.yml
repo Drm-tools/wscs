@@ -34,6 +34,9 @@ jobs:
     - name: Test live packet file updates
       run: make -C mdigen check-packet-file
 
+    - name: Test FDK audio reconfiguration
+      run: make check-fdk-reconfigure
+
     - name: Verify Mode E MDI framing and audio text
       run: python3 tests/mode-e.py
 

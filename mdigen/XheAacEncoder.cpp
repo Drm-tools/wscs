@@ -246,7 +246,8 @@ using namespace std;
 #define XHE_CHECK(call, what) do { int r_ = (call); if (r_ >= IIS_XHEAACENC_ERROR_FIRST) { \
     cerr << "xHE-AAC encoder: " << what << " failed, code " << r_ << endl; return false; } } while (0)
 
-XheEncoder::XheEncoder() : hEncoder(nullptr), iChannels(2), info(), pending(), dLoudness(-23.0), quiet(false) {}
+XheEncoder::XheEncoder(int loudnessLUFS)
+    : hEncoder(nullptr), iChannels(2), info(), pending(), dLoudness(loudnessLUFS), quiet(false) {}
 XheEncoder::~XheEncoder() { Close(); }
 
 
@@ -537,9 +538,10 @@ void XHEAACSuperFrameEncoder::build(vector<uint8_t>& superFrame, unsigned bitRes
         cerr << "xHE-AAC super frame size error: " << superFrame.size() << " != " << superFrameSize << endl;
 }
 
-bool XheEncoder::StaticConfig(int channels, int superFrameBytes, vector<uint8_t>& staticConfig, bool modeE)
+bool XheEncoder::StaticConfig(int channels, int superFrameBytes, vector<uint8_t>& staticConfig,
+                              bool modeE, int loudnessLUFS)
 {
-    XheEncoder e;
+    XheEncoder e(loudnessLUFS);
     e.quiet = true;
     return e.Start(channels, superFrameBytes, staticConfig, modeE);
 }

@@ -106,7 +106,7 @@ void DrmMux::ReConfigure(const DrmMuxConfig& config, unsigned int initial_reconf
             continue;
         const int superframeBytes = c.bytes_per_frame * (c.mode_e ? 2 : 1);
         if (!XheEncoder::StaticConfig(c.audio_mode == 0 ? 1 : 2, superframeBytes,
-                                      c.audio_config, c.mode_e)) {
+                                      c.audio_config, c.mode_e, c.xhe_loudness)) {
             if (c.mode_e) throw string("Invalid xHE-AAC configuration for stream ") + st.id;
             cerr << "xHE-AAC: can't get the static config for stream " << st.id << endl;
             return;

@@ -37,7 +37,8 @@ def packets(data):
         yield tags
 
 
-def check(frames, xhe):
+def check(frames, xhe, loudness):
+    found_loudness = False
     first = int.from_bytes(frames[0]['dlfc'], 'big')
     text = bytearray()
     for i, tags in enumerate(frames):
@@ -79,15 +80,24 @@ def check(frames, xhe):
                 assert end <= len(sdc)-2
                 if not (sdc[pos] & 1) and sdc[pos+1] >> 4 == 0:
                     descriptions.append(sdc[pos+1:end])
+                if xhe and sdc[pos+1] >> 4 == 9:
+                    # Final xHE-AAC config extension is type 0, length 1,
+                    # followed by the quarter-LU code and zero alignment.
+                    tail = int.from_bytes(sdc[end-3:end], 'big')
+                    extension = 0x10100 + 4*loudness + 231
+                    assert any(tail & ((1 << (17+pad))-1) == extension << pad
+                               for pad in range(8)), (hex(tail), loudness)
+                    found_loudness = True
                 pos = end
             assert descriptions == [tags['sdci']]
         assert len(tags['str0']) == (1258 if xhe else 349)
         assert len(tags['str1']) == 272
         text.extend(tags['str0'][-4:])
     assert b'DRM+ from WSCS' in text
+    assert found_loudness == xhe
 
 
-def run(work, profile):
+def run(work, profile, setting=None, expected=-20):
     xhe = profile == "xHE-AAC"
     config = (ROOT / 'examples/services-mode-e.xml').read_text()
     if xhe:
@@ -96,6 +106,8 @@ def run(work, profile):
             config = re.sub(f'<{key}>[0-9]+', f'<{key}>{value}', config)
     elif profile == "AAC-LC":
         config = config.replace('<sbr>1', '<sbr>0').replace('<sampling_rate>24000', '<sampling_rate>48000')
+    if setting is not None:
+        config = config.replace('</audio_mode>', f'</audio_mode><xhe_loudness>{setting}</xhe_loudness>')
     # Operators copy the annotated export into service. Check the comments
     # and run mdigen again using that copy, including the resolved MSC sizes.
     for source, count in [('services.xml', 8), ('annotated.xml', 64 if DREAM else 8)]:
@@ -110,8 +122,13 @@ def run(work, profile):
         assert b'bad sample rate' not in result.stderr, result.stderr
         frames = list(packets((work/'dump.mdi').read_bytes()))
         assert len(frames) == count
-        check(frames, xhe)
+        check(frames, xhe, expected)
         exported = (work / 'test.xml').read_text()
+        if xhe:
+            assert f'<xhe_loudness>{expected}</xhe_loudness>' in exported
+            assert f'target {expected} LUFS'.encode() in result.stderr
+        else:
+            assert '<xhe_loudness>' not in exported
         if source == 'annotated.xml':
             assert exported == config
         comments = ' '.join(re.findall(r'<!--(.*?)-->', exported, re.S))
@@ -155,3 +172,7 @@ with tempfile.TemporaryDirectory() as directory:
         audio.writeframes(pcm.tobytes())
     for profile in ("HE-AAC", "AAC-LC", "xHE-AAC"):
         run(work, profile)
+    run(work, "xHE-AAC", "-23", -23)
+    if not DREAM:
+        for invalid in ("-32", "-9", "-18.5", "bad"):
+            run(work, "xHE-AAC", invalid)

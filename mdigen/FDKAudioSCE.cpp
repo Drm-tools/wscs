@@ -208,7 +208,7 @@ void FDKAudioSCE::ReConfigure(const ServiceComponent& config)
     }
     if (current.audio_coding == ServiceComponent::AUDIO_CODING_XHE_AAC) {
         cerr << "FDKAudio: xHE-AAC, " << encChannels << " channel(s), 48000 Hz, super frame "
-             << current.bytes_per_frame << " bytes";
+             << current.bytes_per_frame << " bytes, target " << current.xhe_loudness << " LUFS";
     } else {
         cerr << "FDKAudio: " << (aot == DRM_MPEG_PS ? "HE-AAC v2" : aot == DRM_SBR ? "HE-AAC" : "AAC")
              << ", " << encChannels << " channel(s), " << encRate << " Hz, "
@@ -236,7 +236,7 @@ bool FDKAudioSCE::ConfigureEncoder(ServiceComponent& config)
         }
         encChannels = config.audio_mode == 0 ? 1 : 2;
         encRate = 48000;
-        xhe = new XheEncoder();
+        xhe = new XheEncoder(config.xhe_loudness);
         if (!xhe->Start(encChannels, config.bytes_per_frame, config.audio_config, config.mode_e)) {
             cerr << "FDKAudio: can't open the xHE-AAC encoder for " << config.bytes_per_frame
                  << " bytes per super frame" << endl;

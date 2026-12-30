@@ -46,11 +46,35 @@ int main()
     xhe.audio_sampling_rate = 48000;
     xhe.SBR = 0;
     xhe.bytes_per_frame = 140;
+    assert(xhe.xhe_loudness == -20);
     encoder.ReConfigure(xhe);
     assert(!current.misconfiguration && current.bytes_per_frame == 280);
     assert(!current.audio_config.empty() && xhe.audio_config.empty());
     checkFrame(encoder, 140);
     checkFrame(encoder, 140);
+
+    const auto defaultConfig = current.audio_config;
+    for (int level : {-31, -23, -10, -20}) {
+        xhe.xhe_loudness = level;
+        encoder.ReConfigure(xhe);
+        assert(!current.misconfiguration && current.xhe_loudness == level);
+        std::vector<uint8_t> signalled;
+        assert(XheEncoder::StaticConfig(1, 280, signalled, true, level));
+        assert(signalled == current.audio_config);
+        assert((signalled == defaultConfig) == (level == -20));
+        checkFrame(encoder, 140);
+    }
+    xhe.mode_e = false;
+    xhe.bytes_per_frame = 1044;
+    xhe.xhe_loudness = -18;
+    encoder.ReConfigure(xhe);
+    assert(!current.misconfiguration && current.xhe_loudness == -18);
+    std::vector<uint8_t> narrowConfig;
+    assert(XheEncoder::StaticConfig(1, 1044, narrowConfig, false, -18));
+    assert(current.audio_config == narrowConfig);
+    checkFrame(encoder, 1044);
+    xhe.AudioclearConfig();
+    assert(xhe.xhe_loudness == -20);
 
     ServiceComponent invalid(config);
     invalid.source_selector = "file:missing.wav";

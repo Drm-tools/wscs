@@ -83,6 +83,11 @@ In the audio component:
 - xHE-AAC: `audio_mode` 0 (mono) or 2 (stereo, parametric at low rates), `sbr` 0. The SDC audio entity
   carries the xHEAACStaticConfig() which `mdigen` gets from the encoder. The 4-QAM SDC does not have room
   for it on narrow DRM30 channels and in mode D. Use `sdc_mode` 0 (16-QAM) there.
+- `<xhe_loudness>-20</xhe_loudness>` sets the xHE-AAC live loudness target per audio
+  component in DRM30 and DRM+. Enter a whole number from −31 to −10 LUFS. The default
+  is −20 LUFS. Invalid values produce a warning and use the default. Use −23 to retain
+  the previous target. The encoder and the SDC type 9 configuration use the same value.
+  AAC-LC and HE-AAC ignore this setting.
 - `source_selector`: `file:/path/audio.wav` (any libsndfile format, looped, resampled) or
   `alsa:<device>` (live capture)
 

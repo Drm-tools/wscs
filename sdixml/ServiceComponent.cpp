@@ -26,6 +26,7 @@
 #include <string.h>
 #include "ServiceComponent.h"
 #include <iostream>
+#include <sstream>
 using namespace std;
 
 ServiceComponent::ServiceComponent() :
@@ -73,6 +74,7 @@ ServiceComponent::ServiceComponent(const ServiceComponent& e) :
     SBR(e.SBR),
     audio_mode(e.audio_mode),
     audio_sampling_rate(e.audio_sampling_rate),
+    xhe_loudness(e.xhe_loudness),
     crc(e.crc),
     hvxc_rate(e.hvxc_rate),
     coder_field(e.coder_field),
@@ -105,6 +107,7 @@ ServiceComponent& ServiceComponent::operator=(const ServiceComponent& e)
     SBR=e.SBR;
     audio_mode=e.audio_mode;
     audio_sampling_rate=e.audio_sampling_rate;
+    xhe_loudness=e.xhe_loudness;
     crc=e.crc;
     hvxc_rate=e.hvxc_rate;
     coder_field=e.coder_field;
@@ -201,6 +204,18 @@ void ServiceComponent::GetParams(xmlNodePtr n)
     parseUnsigned(n, "bytes_better_protected", &bytes_better_protected);
     parseUnsigned(n, "bytes_per_frame", &bytes_per_frame);
     if(typestring == "audio") {
+        if (!xmlStrcmp(n->name, BAD_CAST "xhe_loudness")) {
+            // Require a whole number, including when whitespace surrounds the value.
+            istringstream input(v);
+            int level;
+            char extra;
+            if ((input >> level) && !(input >> extra) && level >= XHE_MIN_LUFS && level <= XHE_MAX_LUFS)
+                xhe_loudness = level;
+            else {
+                xhe_loudness = XHE_DEFAULT_LUFS;
+                cerr << "Invalid xhe_loudness, using " << xhe_loudness << " LUFS" << endl;
+            }
+        }
         AudioGetParams(n);
     } else if(typestring == "text") {
         //TextGetParams(n);
@@ -248,6 +263,7 @@ void ServiceComponent::AudioclearConfig()
     SBR=-1;
     audio_mode=-1;
     audio_sampling_rate=-1;
+    xhe_loudness=XHE_DEFAULT_LUFS;
     enhancement=-1;
     hvxc_rate=-1;
     crc=-1;
@@ -363,6 +379,11 @@ void ServiceComponent::AudioPutParams(xmlTextWriterPtr writer)
     PutBool(writer, "sbr", SBR);
     PutUnsigned(writer, "sampling_rate", audio_sampling_rate);
     PutUnsigned(writer, "audio_mode", audio_mode);
+    if (audio_coding == AUDIO_CODING_XHE_AAC) {
+        xmlTextWriterWriteComment(writer, BAD_CAST
+            "xhe_loudness sets the live encoder and SDC loudness in whole LUFS (-31 to -10, default -20).");
+        PutSigned(writer, "xhe_loudness", xhe_loudness);
+    }
     if(coder_field>=0)
         PutUnsigned(writer, "coder_field", coder_field);
     /*switch(audio_coding) {

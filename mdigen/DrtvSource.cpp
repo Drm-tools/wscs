@@ -62,7 +62,7 @@ class Input {
             const int rc = av_read_frame(format, packet);
             if (stop) break;
             if (rc == AVERROR_EOF) {
-                cerr << "DRTV: end of input, draining to silence and idle packets" << endl;
+                cerr << "DRTV: end of input, draining to silence and zero fill" << endl;
                 return;
             }
             if (rc < 0 || packet->pts < 0 || packet->size <= 0 ||
@@ -189,7 +189,7 @@ public:
 };
 
 // MSC requests streams in order. Advance both components once on stream
-// zero, then hand the already packetized logical frame to stream one.
+// zero, then hand the synchronous video field to stream one.
 class Programme : public StreamMux {
     Audio audio;
     std::unique_ptr<drtv::Live> live;
@@ -198,32 +198,31 @@ class Programme : public StreamMux {
     unsigned bytes;
     unsigned missing = 0;
 public:
-    drtv::Bytes packets;
+    drtv::Bytes field;
     Programme(const ServiceComponent& a, const ServiceComponent& v)
     {
         if (a.misconfiguration || v.misconfiguration ||
             (a.audio_coding != ServiceComponent::AUDIO_CODING_AAC &&
              a.audio_coding != ServiceComponent::AUDIO_CODING_XHE_AAC) ||
-            a.source_selector != "drtv:stdin" || v.packet_size != 121 || v.packet_id != 0 ||
-            v.data_unit_indicator != 1 || v.bytes_per_frame <= 0 || v.bytes_per_frame % 124 ||
-            a.mode_e != v.mode_e)
-            throw runtime_error("expected 48 kHz FDK input and dedicated 124-byte DRTV packets");
+            a.source_selector != "drtv:stdin" || v.packet_mode != 0 ||
+            v.application_domain != 0 || v.application_data != vector<uint8_t>{0xff,0xff} ||
+            v.enhancement || v.bytes_per_frame <= 16 || a.mode_e != v.mode_e)
+            throw runtime_error("expected native DRM audio and a dedicated synchronous DRTV stream");
         string sel = v.source_selector;
-        // A bare qp= selector keeps existing VVC packet streams compatible.
-        drtv::Format format = drtv::Format::legacy_vvc;
+        drtv::Format format;
         if (sel.compare(0,5,"hevc:") == 0) {
             format = drtv::Format::hevc;
             sel.erase(0,5);
         } else if (sel.compare(0,4,"vvc:") == 0) {
             format = drtv::Format::vvc;
             sel.erase(0,4);
-        }
+        } else throw runtime_error("expected hevc: or vvc: for synchronous DRTV");
         if (sel.size() != 5 || sel.compare(0,3,"qp=") || sel.find_first_not_of("0123456789",3) != string::npos)
-            throw runtime_error("expected [hevc:|vvc:]qp=NN as DRTV video source selector");
+            throw runtime_error("expected hevc:qp=NN or vvc:qp=NN as DRTV video source selector");
         const int qp = stoi(sel.substr(3));
-        if (qp > 63) throw runtime_error("invalid DRTV quantizer");
-        drtv::Profile p{a.mode_e ? 9000u : 36000u, unsigned(v.bytes_per_frame)/124,
-                        a.mode_e ? 2u : unsigned(format == drtv::Format::legacy_vvc), format};
+        if (qp > (format == drtv::Format::hevc ? 51 : 63)) throw runtime_error("invalid DRTV quantizer");
+        drtv::Profile p{a.mode_e ? 9000u : 36000u, 0, a.mode_e ? 2u : 0u,
+                        format, unsigned(v.bytes_per_frame)};
         p.validate();
         frames = p.frames();
         bytes = a.bytes_per_frame;
@@ -249,7 +248,7 @@ public:
     {
         if (input.error()) throw runtime_error("DRTV capture failed");
         auto f = live->next();
-        packets.swap(f.video.packets);
+        field.swap(f.video.packets);
         audio.samples.swap(f.pcm);
         out.clear();
         audio.NextFrame(out, bytes);
@@ -259,7 +258,7 @@ public:
             cerr << "DRTV frame=" << f.video.number << " idle=" << f.video.missing
                  << " encoded=" << s.encoded << " overflow=" << s.overflow
                  << " late=" << s.late << " replaced=" << s.replaced
-                 << " qp=" << s.qp << " pictures=" << s.pictures << " slots=" << s.slots
+                 << " qp=" << s.qp << " pictures=" << s.pictures << " video_bytes=" << s.slots
                  << " seconds=" << s.seconds << " missing_pcm=" << missing << endl;
             missing = 0;
         }
@@ -270,7 +269,7 @@ class Video : public StreamMux {
     Programme& source;
 public:
     explicit Video(Programme& s) : source(s) {}
-    void NextFrame(vector<uint8_t>& out) override { out.swap(source.packets); }
+    void NextFrame(vector<uint8_t>& out) override { out.swap(source.field); }
 };
 } // namespace
 
@@ -284,7 +283,7 @@ bool configureDrtv(const vector<Stream>& cfg, vector<StreamMux*>& streams)
             if (c.implementor == "DRTV") requested = true;
     if (!requested) return false;
     if (!streams.empty() || cfg.size() != 2 || cfg[0].stream_type != Stream::audio ||
-        cfg[1].stream_type != Stream::data_packet_mode || cfg[0].component.size() != 1 ||
+        cfg[1].stream_type != Stream::data_stream || cfg[0].component.size() != 1 ||
         cfg[1].component.size() != 1 || cfg[0].component[0].implementor != "fdk" ||
         cfg[1].component[0].implementor != "DRTV")
         throw string("DRTV requires a dedicated audio/video pair at startup");

@@ -16,7 +16,7 @@ dream = Path(sys.argv[1]).resolve()
 sd = sys.argv[2:] == ['--sd']
 xhe = sys.argv[2:] == ['--xhe']
 audio_bytes = 140 if xhe else 290
-packets = 11 if xhe else 10
+video_bytes = 1530 - audio_bytes
 reserve = 10 if sd else 0
 # Allow two more superframes for the USAC lookahead and final border.
 frames = (124 if xhe else 120) + 10*reserve
@@ -70,6 +70,8 @@ def check_usac(stream):
 
 def check_mdi(data):
     audio = bytearray()
+    interval = bytearray()
+    complete = 0
     for i in range(frames):
         size = int.from_bytes(data[2:6], 'big') + 12
         af, data = data[:size], data[size:]
@@ -84,16 +86,29 @@ def check_mdi(data):
         assert len(tags[b'str0']) == audio_bytes
         audio.extend(tags[b'str0'])
         video = tags[b'str1']
-        assert len(video) == packets*124
-        for slot in range(packets):
-            pkt = video[124*slot:124*(slot+1)]
-            assert pkt[0] & 7 == (packets*i+slot) % 8
-            assert binascii.crc_hqx(pkt[:-2], 0xffff) ^ 0xffff == int.from_bytes(pkt[-2:], 'big')
-            if i < 40 + 10*reserve:
-                assert pkt[1:3] == b'\x01\x00'
-            elif not i % 20 and slot == 0:
-                header = pkt[2:] if pkt[0] & 8 else pkt[1:]
-                assert header[0] == (0x2b if xhe else 0x13) and int.from_bytes(header[4:8], 'big') == 180000
+        assert len(video) == video_bytes
+        if not any(video):
+            assert not interval
+            assert i < 40 + 10*reserve or i % 20
+            continue
+        assert i >= 40 + 10*reserve and i % 20 < 18
+        assert video[0] == (0x2b if xhe else 0x23)
+        assert video[1] == (1+i//20) % 256
+        assert int.from_bytes(video[4:8], 'big') == 180000
+        size = int.from_bytes(video[8:10], 'big')
+        offset = int.from_bytes(video[10:12], 'big')
+        assert offset == len(interval) == (i%20)*(video_bytes-16) < size
+        n = min(size-offset, video_bytes-16)
+        interval.extend(video[16:16+n])
+        assert not any(video[16+n:])
+        if len(interval) == size:
+            assert binascii.crc32(interval) == int.from_bytes(video[12:16], 'big')
+            count = int.from_bytes(video[2:4], 'big')
+            assert count in (16,20,25,30,50,60)
+            assert sum(int.from_bytes(interval[j:j+2], 'big') for j in range(0,2*count,2)) == size-2*count
+            complete += 1
+            interval.clear()
+    assert complete >= (frames-40-10*reserve)//20
     assert not data
     if xhe:
         check_usac(audio)
@@ -111,7 +126,7 @@ with tempfile.TemporaryDirectory() as name:
     if xhe:
         xml = xml.replace('<audio_coding>0</audio_coding><sbr>1</sbr><sampling_rate>24000',
                           '<audio_coding>3</audio_coding><sbr>0</sbr><sampling_rate>48000')
-        xml = xml.replace('>290<', '>140<').replace('>1240<', '>1364<').replace('>qp=38<', '>hevc:qp=36<')
+        xml = xml.replace('>290<', '>140<').replace('>1240<', '>1390<').replace('>vvc:qp=38<', '>hevc:qp=36<')
     xml = xml.replace('</mdi_destinations>',
                       '<mdi_destination>dcp.file://dump.mdi</mdi_destination></mdi_destinations>')
     (work/'examples').mkdir()
@@ -158,6 +173,7 @@ with tempfile.TemporaryDirectory() as name:
         txlog = tx.communicate(timeout=4)[1]
         assert tx.returncode == 0 or b'Mode E MDI input timed out' in txlog, txlog
         assert rx.returncode == 0 and b'errors=0 rate=48000' in status, status
+        assert re.search(rb'DRTV synchronous video AUs=[1-9]', status), status
         samples = array.array('h', pcm)[::2]
         if sys.byteorder != 'little':
             samples.byteswap()

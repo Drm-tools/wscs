@@ -24,22 +24,21 @@
       <error_protection>eep</error_protection><bytes_per_frame>290</bytes_per_frame>
       <bytes_better_protected>0</bytes_better_protected>
     </stream>
-    <stream id="s1" xsi:type="data_packet_mode">
+    <stream id="s1" xsi:type="data_stream">
       <components>
-        <component id="video" xsi:type="data_packet" implementor="DRTV">
-          <encoder_id>video</encoder_id><source_selector>qp=38</source_selector>
+        <component id="video" xsi:type="data_stream" implementor="DRTV">
+          <encoder_id>video</encoder_id><source_selector>vvc:qp=38</source_selector>
           <application_domain>0</application_domain><application_data>FFFF</application_data>
-          <data_unit_indicator>1</data_unit_indicator>
         </component>
       </components>
       <error_protection>eep</error_protection><bytes_per_frame>1240</bytes_per_frame>
-      <bytes_better_protected>0</bytes_better_protected><packet_length>121</packet_length>
+      <bytes_better_protected>0</bytes_better_protected>
     </stream>
   </streams>
   <services>
     <service><label>DRTV Sync</label><service_descriptor>0</service_descriptor>
       <service_identifier>D00001</service_identifier><country>BR</country><language>12</language>
-      <audio_ref>s0</audio_ref><data_ref>video</data_ref>
+      <audio_ref>s0</audio_ref><data_ref>s1</data_ref>
     </service>
   </services>
   <afs/>

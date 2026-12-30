@@ -189,8 +189,8 @@ for the `mdigen` to use on air.
 ## Live DRTV audio and video
 
 The optional `mdigen-drtv` build uses the WSCS logical-frame clock to run
-the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/main/docs/libdrtv.md)
-0.3.0 or later. A single FFmpeg process sends timestamped video and audio
+the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/drtv-sync-video/docs/libdrtv.md)
+0.4.0 or later. A single FFmpeg process sends timestamped video and audio
 through a NUT pipe. No intermediate packet carousel or audio file is needed.
 The ordinary `mdigen` build retains its existing dependencies.
 
@@ -209,7 +209,7 @@ make -j4 drtv
 For a local VVenC build, set `VVENC_PREFIX` to its installation prefix and
 prepend `$VVENC_PREFIX/lib` to `LD_LIBRARY_PATH` before building and running.
 
-For a local test, use Dream's `drm-video-rx` branch with `libvvdec-dev`. In three
+For a local test, use Dream's `drtv-sync-video` branch with `libvvdec-dev`. In three
 terminals in the same working directory, start the receiver, modulator
 and content server in that order. Use an unused FIFO name and the absolute
 path to the selected Dream executable in `DREAM` in both Dream terminals.
@@ -245,19 +245,21 @@ little-endian PCM. Both start at zero on the same timeline.
 
 The two streams in `examples/services-drtv.xml` form a dedicated pair.
 Keep the FDK audio stream first, using `drtv:stdin` and an AAC configuration
-with 48 kHz encoder input. Place a single DRTV component second with packet
-ID zero and a 121-byte payload. Its `qp=38` selector sets the initial
-quantizer. The number of 124-byte packets available per logical frame
-comes from the XML allocation. The sample uses Mode E, 16-QAM, mono
-HE-AAC and ten packets per 100 ms. Restart to change the configuration.
+with 48 kHz encoder input. Use `data_stream` for the second stream and
+its component. The service's `data_ref` must point to the stream ID `s1`.
+SDC type 5 signals the DRM domain, no enhancement and the two-byte lab
+identifier `FFFF`. No packet fields are present. The example uses Mode E,
+16-QAM, mono HE-AAC and 1,240 video bytes per 100 ms. Restart to change
+the configuration.
 
-For compact HEVC with x265 enabled in libdrtv, set the video selector
-to `hevc:qp=36`. Use `vvc:qp=38` for compact VVC. A bare `qp=38` keeps
-the original VVC format. HEVC accepts QP 0 through 51 and VVC 0 through 63.
+Select `hevc:qp=36` with x265 enabled in libdrtv or `vvc:qp=38` for VVC.
+HEVC accepts QP 0 through 51 and VVC 0 through 63. Each active video
+field has a 16-byte header. The remaining bytes carry the directory
+and pictures of a two-second interval. Unused capacity is zero-filled.
 
 For 10 kbit/s xHE-AAC in the Mode E example, set `audio_coding` to 3,
 `sbr` to 0, `sampling_rate` to 48000 and `audio_mode` to 0. Set audio
-`bytes_per_frame` to 140 and video `bytes_per_frame` to 1364 (11 packets).
+`bytes_per_frame` to 140 and video `bytes_per_frame` to 1390.
 WSCS sends the USAC configuration in SDC type 9 and splits each 280-byte
 audio superframe across two logical frames. The 11.2 kbit/s allocation
 includes the variable border directory, CRCs and padding. Access units
@@ -286,14 +288,14 @@ move together. A buffer covers temporary stalls. The encoder still needs
 to sustain one sequence every two seconds on average. At 480p30 or 576p25
 each pending raw interval uses about 30 MiB. The ten-second reserve allows
 six waiting intervals. FDK reports its own encoder delay.
-A missed video deadline sends idle packets until the next complete IDR.
+A missed video deadline sends zero-filled video fields until the next complete IDR.
 Audio gaps become silence. On clean input EOF the mux drains buffered
-media and continues with idle packets and silence. Restart the pipeline
+media and continues with zero-filled video fields and silence. Restart the pipeline
 to reconnect. A finite producer ending UDP causes Dream TX to time out.
 
 Run `python3 tests/drtv-live.py "$DREAM"` for a 12-second local test with
-a generated colour field and tone. It checks MDI, packet continuity and
-CRCs, video sequence starts, live I/Q demodulation and audio onset.
+a generated colour field and tone. It checks MDI, synchronous fragment offsets and
+interval CRCs, video sequence starts, live I/Q demodulation and audio onset.
 
 Run `python3 tests/drtv-live.py "$DREAM" --xhe` to exercise compact HEVC
 and xHE-AAC. This also checks the USAC frame border directory and the

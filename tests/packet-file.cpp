@@ -68,4 +68,21 @@ int main()
     assert(next() == first);
     assert(next() == last);
     assert(next() == b);
+
+    // An initial snapshot must be ready in the first logical frame,
+    // even if validation takes several batches. A corrupt tail invalidates
+    // the entire snapshot before any packet is transmitted.
+    PacketFileSCE startup;
+    startup.ReConfigure(config);
+    Bytes out;
+    startup.NextFrame(out, 33);
+    assert(out == b);
+    large.back() ^= 1;
+    publish(large);
+    PacketFileSCE invalid;
+    invalid.ReConfigure(config);
+    out.clear();
+    for (int i = 0; i < 4; ++i)
+        invalid.NextFrame(out, 33);
+    assert(out.empty());
 }

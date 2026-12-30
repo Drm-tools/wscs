@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<drm_multiplex_configuration xmlns="http://www.drm.org/schema/drm" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.drm.org/schema/drm http://217.35.80.115/drm/drm-mux.xsd">
+  <mux_general>
+    <mdi_destinations>
+      <mdi_destination>dcp.file://dump.mdi</mdi_destination>
+    </mdi_destinations>
+    <transmission_offset>1.0</transmission_offset>
+    <send_sdc_time>1</send_sdc_time>
+  </mux_general>
+  <!-- Mode E, 100 kHz, 4-QAM MSC, robust SDC. EEP 1 gives 621 bytes per 100 ms. -->
+  <channel>
+    <robustness_mode>4</robustness_mode>
+    <spectrum_occupancy>0</spectrum_occupancy>
+    <interleaver_depth>0</interleaver_depth>
+    <msc_mode>3</msc_mode>
+    <sdc_mode>1</sdc_mode>
+    <msc_protection_level>
+      <part_a>1</part_a>
+      <part_b>1</part_b>
+      <hierarchical>0</hierarchical>
+    </msc_protection_level>
+  </channel>
+  <streams>
+    <stream id="s0" xsi:type="audio">
+      <components>
+        <component xsi:type="audio" label="audio" implementor="fdk">
+          <audio_coding>0</audio_coding>
+          <sbr>1</sbr>
+          <sampling_rate>24000</sampling_rate>
+          <audio_mode>0</audio_mode>
+          <coder_field>0</coder_field>
+          <source_selector>file:audio.wav</source_selector>
+        </component>
+        <component xsi:type="text" label="text" implementor="FixedText">
+          <source_selector>DRM+ from WSCS</source_selector>
+        </component>
+      </components>
+      <error_protection>eep</error_protection>
+      <!-- Use the remaining 349 bytes, including four bytes of text. -->
+      <bytes_per_frame>0</bytes_per_frame>
+      <bytes_better_protected>0</bytes_better_protected>
+    </stream>
+    <stream id="s1" xsi:type="data_packet_mode">
+      <components>
+        <component id="slideshow" xsi:type="data_packet" implementor="MOT">
+          <private>
+            <directory_mode>0</directory_mode>
+            <always_send_mime_type>0</always_send_mime_type>
+            <use_crc>1</use_crc>
+          </private>
+          <encoder_id>slideshow</encoder_id>
+          <source_selector>slides</source_selector>
+          <application_domain>1</application_domain>
+          <application_data>0002</application_data>
+          <data_unit_indicator>1</data_unit_indicator>
+        </component>
+      </components>
+      <error_protection>eep</error_protection>
+      <bytes_per_frame>272</bytes_per_frame>
+      <bytes_better_protected>0</bytes_better_protected>
+      <packet_length>65</packet_length>
+    </stream>
+  </streams>
+  <services>
+    <service>
+      <label>WSCS DRM+</label>
+      <service_identifier>D00001</service_identifier>
+      <country>GB</country>
+      <language>5</language>
+      <language_long>eng</language_long>
+      <audio_ref>s0</audio_ref>
+      <data_ref>slideshow</data_ref>
+    </service>
+  </services>
+  <afs/>
+</drm_multiplex_configuration>

@@ -97,6 +97,22 @@ void DrmMuxConfig::ReConfigure(xmlNodePtr config)
         cerr << "DrmMuxConfig misconfiguration detected by superclass!" << endl;
         return;
     }
+    if (channel.robustness_mode == 4) {
+        if (channel.misconfiguration || stream.empty() || stream.size() > 4 ||
+            service.empty() || service.size() > 4)
+            misconfiguration = true;
+        for (const Stream& st : stream) {
+            if (st.error_protection != 0 || st.bytes_better_protected != 0 ||
+                st.component.empty() || st.bytes_per_frame < 0 || st.bytes_per_frame > channel.max_spp)
+                misconfiguration = true;
+            else if (st.stream_type == Stream::audio && st.component.front().implementor != "fdk")
+                misconfiguration = true;
+        }
+        if (misconfiguration) {
+            cerr << "Mode E needs 1-4 EEP streams, with fdk for audio" << endl;
+            return;
+        }
+    }
     // Main Service Channel
     int msc_bytes_per_frame = channel.max_spp+channel.max_vspp;
     int msc_bytes_used = 0;
@@ -121,6 +137,35 @@ void DrmMuxConfig::ReConfigure(xmlNodePtr config)
             bytes = msc_bytes_per_frame - msc_bytes_used;
             msc_bytes_used = msc_bytes_per_frame;
             stream[i].bytes_per_frame = bytes;
+        }
+        if (channel.robustness_mode == 4) {
+            const Stream& st = stream[i];
+            if (bytes <= 0 || (st.stream_type == Stream::data_packet_mode &&
+                    (st.packet_size <= 0 || st.packet_size > 255 || bytes < st.packet_size+3)))
+                misconfiguration = true;
+            if (st.stream_type == Stream::audio) {
+                const ServiceComponent& c = st.component[0];
+                const int size = 2 * (bytes - (st.component.size() == 2 ? 4 : 0));
+                if (size <= 0 || size > 4096 ||
+                    (c.audio_coding == 0 && c.audio_sampling_rate != 24000 &&
+                     (c.audio_sampling_rate != 48000 || c.SBR || c.audio_mode == 1)))
+                    misconfiguration = true;
+            }
+            if (misconfiguration) {
+                cerr << "Invalid Mode E stream size or sampling rate" << endl;
+                return;
+            }
+        }
+        // Both the XML export and the encoders need the logical frame duration.
+        for (ServiceComponent& component : stream[i].component) {
+            component.mode_e = channel.robustness_mode == 4;
+            if (!component.mode_e && component.type == ServiceComponent::audio_sce &&
+                component.audio_coding == ServiceComponent::AUDIO_CODING_AAC &&
+                component.audio_sampling_rate == 48000) {
+                cerr << "A 48000 Hz AAC core requires Mode E" << endl;
+                misconfiguration = true;
+                return;
+            }
         }
         stream[i].PostReConfigure();
     }

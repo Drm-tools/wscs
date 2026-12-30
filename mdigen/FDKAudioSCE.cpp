@@ -63,9 +63,9 @@ public:
 
 FDKAudioSCE::FDKAudioSCE()
     : ServiceComponentEncoder(), hAacEncoder(NULL), hAlsa(NULL), hFile(NULL), hSrc(NULL),
-      misconfigured(true), isFile(false), srcRate(0), srcChannels(0), encChannels(0), encRate(0),
+      isFile(false), srcRate(0), srcChannels(0), encChannels(0), encRate(0),
       aot(DRM_AAC), frameLength(0), numFrames(0), headerBytes(0), payloadBytes(0), higherBytes(0),
-      isXhe(false), xhe(NULL), xheMux(), encOut(), resampled(), resampledPos(0)
+      xhe(NULL), xheMux(), encOut(), resampled(), resampledPos(0)
 {
 }
 
@@ -135,9 +135,8 @@ bool FDKAudioSCE::OpenEncoder(int bitrate)
     return true;
 }
 
-bool FDKAudioSCE::OpenSource()
+bool FDKAudioSCE::OpenSource(string sel)
 {
-    string sel = current.source_selector;
     isFile = false;
     if (sel.compare(0, 5, "file:") == 0) {
         isFile = true;
@@ -191,69 +190,86 @@ bool FDKAudioSCE::OpenSource()
 
 void FDKAudioSCE::ReConfigure(const ServiceComponent& config)
 {
-    ServiceComponentEncoder::ReConfigure(config);
     Close();
-    misconfigured = true;
-    current.misconfiguration = true;
-
-    isXhe = config.audio_coding == ServiceComponent::AUDIO_CODING_XHE_AAC;
-    if (config.audio_coding != 0 && !isXhe) {
-        cerr << "FDKAudio: audio_coding must be 0 (AAC) or 3 (xHE-AAC)" << endl;
+    secondHalf.clear();
+    {
+        ServiceComponent prepared(config);
+        // XML and the mux use logical frames. Only the encoder needs both
+        // Mode E halves together, with the text allocation already removed.
+        if (prepared.mode_e)
+            prepared.bytes_per_frame *= 2;
+        prepared.audio_config.clear();
+        prepared.misconfiguration = !ConfigureEncoder(prepared) || !OpenSource(prepared.source_selector);
+        ServiceComponentEncoder::ReConfigure(prepared);
+    }
+    if (current.misconfiguration) {
+        Close();
         return;
+    }
+    if (current.audio_coding == ServiceComponent::AUDIO_CODING_XHE_AAC) {
+        cerr << "FDKAudio: xHE-AAC, " << encChannels << " channel(s), 48000 Hz, super frame "
+             << current.bytes_per_frame << " bytes, target " << current.xhe_loudness << " LUFS";
+    } else {
+        cerr << "FDKAudio: " << (aot == DRM_MPEG_PS ? "HE-AAC v2" : aot == DRM_SBR ? "HE-AAC" : "AAC")
+             << ", " << encChannels << " channel(s), " << encRate << " Hz, "
+             << aacEncoder_GetParam(static_cast<HANDLE_AACENCODER>(hAacEncoder), AACENC_BITRATE)
+             << " bit/s, " << numFrames << " frames/super frame";
+    }
+    cerr << ", source " << current.source_selector << " at " << srcRate << " Hz" << endl;
+}
+
+bool FDKAudioSCE::ConfigureEncoder(ServiceComponent& config)
+{
+    const bool isXhe = config.audio_coding == ServiceComponent::AUDIO_CODING_XHE_AAC;
+    if (config.audio_coding != ServiceComponent::AUDIO_CODING_AAC && !isXhe) {
+        cerr << "FDKAudio: audio_coding must be 0 (AAC) or 3 (xHE-AAC)" << endl;
+        return false;
     }
     if (isXhe) {
         if (config.audio_mode != 0 && config.audio_mode != 2) {
             cerr << "FDKAudio: xHE-AAC audio_mode must be 0 (mono) or 2 (stereo)" << endl;
-            return;
+            return false;
         }
         if (config.audio_sampling_rate != 48000) {
             cerr << "FDKAudio: xHE-AAC sampling_rate must be 48000" << endl;
-            return;
+            return false;
         }
         encChannels = config.audio_mode == 0 ? 1 : 2;
         encRate = 48000;
-        xhe = new XheEncoder();
-        vector<uint8_t> staticConfig;
-        if (!xhe->Start(encChannels, config.bytes_per_frame, staticConfig)) {
+        xhe = new XheEncoder(config.xhe_loudness);
+        if (!xhe->Start(encChannels, config.bytes_per_frame, config.audio_config, config.mode_e)) {
             cerr << "FDKAudio: can't open the xHE-AAC encoder for " << config.bytes_per_frame
                  << " bytes per super frame" << endl;
-            Close();
-            return;
+            return false;
         }
-        current.audio_config = staticConfig;
         xheMux.init(unsigned(config.bytes_per_frame));
-        if (!OpenSource()) {
-            Close();
-            return;
-        }
-        cerr << "FDKAudio: xHE-AAC, " << encChannels << " channel(s), 48000 Hz, super frame "
-             << config.bytes_per_frame << " bytes, source " << current.source_selector
-             << " at " << srcRate << " Hz" << endl;
-        misconfigured = false;
-        current.misconfiguration = false;
-        return;
+        return true;
     }
     if (config.audio_mode < 0 || config.audio_mode > 2) {
         cerr << "FDKAudio: audio_mode must be 0 (mono), 1 (parametric stereo) or 2 (stereo)" << endl;
-        return;
+        return false;
     }
     const int core = config.audio_sampling_rate;
-    if (core != 12000 && core != 24000) {
-        cerr << "FDKAudio: sampling rate must be 12000 or 24000" << endl;
-        return;
+    if (core != 24000 && core != (config.mode_e ? 48000 : 12000)) {
+        cerr << "FDKAudio: invalid core sampling rate for this robustness mode" << endl;
+        return false;
     }
     const bool sbr = config.SBR == 1 || config.audio_mode == 1;
+    if (sbr && core == 48000) {
+        cerr << "FDKAudio: SBR requires a core rate below 48000" << endl;
+        return false;
+    }
     if (config.audio_mode == 1 && config.SBR != 1)
         cerr << "FDKAudio: parametric stereo needs SBR, SBR flag should be 1" << endl;
     encChannels = config.audio_mode == 0 ? 1 : 2;
     encRate = sbr ? 2 * core : core;
     aot = config.audio_mode == 1 ? DRM_MPEG_PS : (sbr ? DRM_SBR : DRM_AAC);
-    numFrames = core == 12000 ? 5 : 10;
+    numFrames = core / (config.mode_e ? 4800 : 2400);
     headerBytes = ((numFrames - 1) * 12 + 7) / 8;
     payloadBytes = config.bytes_per_frame - headerBytes - numFrames;
     if (payloadBytes <= 0) {
         cerr << "FDKAudio: bytes_per_frame " << config.bytes_per_frame << " too small" << endl;
-        return;
+        return false;
     }
     const int hp = config.bytes_better_protected - headerBytes - numFrames;
     higherBytes = hp > 0 ? hp / numFrames : 0;
@@ -266,25 +282,15 @@ void FDKAudioSCE::ReConfigure(const ServiceComponent& config)
         ok = OpenEncoder(rates[i]);
     if (!ok) {
         cerr << "FDKAudio: can't open the encoder" << endl;
-        return;
+        return false;
     }
-    const double frameSeconds = 0.4 / numFrames;
+    const double frameSeconds = (config.mode_e ? 0.2 : 0.4) / numFrames;
     const int bitrate = int(double(payloadBytes / numFrames) * 8.0 / frameSeconds);
     if (!OpenEncoder(bitrate)) {
         cerr << "FDKAudio: encoder refuses " << bitrate << " bit/s for this configuration" << endl;
-        Close();
-        return;
+        return false;
     }
-    if (!OpenSource()) {
-        Close();
-        return;
-    }
-    cerr << "FDKAudio: " << (aot == DRM_MPEG_PS ? "HE-AAC v2" : aot == DRM_SBR ? "HE-AAC" : "AAC")
-         << ", " << encChannels << " channel(s), " << encRate << " Hz, " << bitrate << " bit/s, "
-         << numFrames << " frames/super frame, source " << current.source_selector
-         << " at " << srcRate << " Hz" << endl;
-    misconfigured = false;
-    current.misconfiguration = false;
+    return true;
 }
 
 bool FDKAudioSCE::ReadSource(vector<float>& pcm, size_t frames)
@@ -329,7 +335,7 @@ bool FDKAudioSCE::ReadSource(vector<float>& pcm, size_t frames)
 
 bool FDKAudioSCE::GetBlock(vector<int16_t>& block)
 {
-    const size_t want = size_t(encRate) * 4 / 10 * size_t(encChannels);
+    const size_t want = size_t(encRate) * (current.mode_e ? 2 : 4) / 10 * size_t(encChannels);
     const double ratio = double(encRate) / double(srcRate);
     const size_t chunk = size_t(srcRate / 10);
     while (resampled.size() - resampledPos < want) {
@@ -373,7 +379,7 @@ void FDKAudioSCE::BuildSuperFrame(vector<uint8_t>& out)
         cerr << "FDKAudio: no audio" << endl;
         return;
     }
-    if (isXhe) {
+    if (current.audio_coding == ServiceComponent::AUDIO_CODING_XHE_AAC) {
         vector< vector<uint8_t> > frames;
         xhe->Process(&block[0], block.size(), frames);
         for (size_t i = 0; i < frames.size(); i++)
@@ -452,14 +458,21 @@ void FDKAudioSCE::BuildSuperFrame(vector<uint8_t>& out)
 
 void FDKAudioSCE::NextFrame(vector<uint8_t>& buf, size_t max, double)
 {
-    const size_t n = current.bytes_per_frame > 0 ? size_t(current.bytes_per_frame) : 0;
+    const size_t n = current.bytes_per_frame > 0 ? size_t(current.bytes_per_frame) / (current.mode_e ? 2 : 1) : 0;
     if (n > max || n == 0)
         return;
-    if (misconfigured) {
+    if (current.misconfiguration) {
         buf.insert(buf.end(), n, 0);
+        return;
+    }
+    if (!secondHalf.empty()) {
+        buf.insert(buf.end(), secondHalf.begin(), secondHalf.end());
+        secondHalf.clear();
         return;
     }
     vector<uint8_t> sf;
     BuildSuperFrame(sf);
-    buf.insert(buf.end(), sf.begin(), sf.end());
+    buf.insert(buf.end(), sf.begin(), sf.begin() + n);
+    if (current.mode_e)
+        secondHalf.assign(sf.begin() + n, sf.end());
 }

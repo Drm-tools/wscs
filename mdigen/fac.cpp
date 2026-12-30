@@ -102,7 +102,14 @@ void FAC::ReConfigure(const DrmMuxConfig& config, uint8_t new_service_pattern)
     service = config.service;
     channel = config.channel;
     service_pattern = new_service_pattern;
-    mux_plan = MUXPLAN[service_pattern];
+    // ES 201 980 table 20. Mode E sends two descriptors per FAC.
+    static const char* const paired[16] = {
+        "A1A2A3A4", "D1", "D1D2", "D1D2D3",
+        "A1", "A1D1", "A1D1A1D2", "A1D1A1D2A1D3",
+        "A1A2", "A1A2D1A1A2D1", "A1A2A1D1A2D2", "",
+        "A1A2A3", "A1A2A3D1", "", "D1D2D3D4"
+    };
+    mux_plan = channel.robustness_mode == 4 ? paired[service_pattern] : MUXPLAN[service_pattern];
     audio.clear();
     data.clear();
     for(size_t i=0; i<config.service.size(); i++) {
@@ -145,71 +152,42 @@ crc is 8 bits
 void FAC::NextFrame(vector<uint8_t>& fac, uint8_t frame_number, bool afs_index_valid,
                     uint8_t reconfiguration_index)
 {
-    // FAC repetition
-    switch(mux_plan[rep]) {
-    case 'A':
-        short_id = audio[mux_plan[rep+1]-'1']; // "A1" -> audio[0], "A2" -> audio[1], ...
-        rep+=2;
-        if(mux_plan[rep]==0)
-            rep=0;
-        break;
-    case 'D':
-        short_id = data[mux_plan[rep+1]-'1']; // "D1" -> data[0], "D2" -> data[1], ...
-        rep+=2;
-        if(mux_plan[rep]==0)
-            rep=0;
-        break;
-    default:
-        rep=0; // got to the end of the string or something went wrong
-        break;
-    }
-    bool is_audio, ca_active;
-    uint8_t identity;
+    const bool modeE = channel.robustness_mode == 4;
     bytevector out;
-    //size_t l;
-    // Channel parameters
-    out.put(0, 1); // base/enhancement flag
-    /* Identity: this 2-bit field identifies the current frame and also validates the SDC AFS index (see clause 6.4) as follows:
-       00: first FAC of the transmission super frame and AFS index is valid.
-       01: second FAC of the transmission super frame.
-       10: third FAC of the transmission super frame.
-       11: first FAC of the transmission super frame and AFS index is invalid.
-    */
-    //l=out.size();
-    if(frame_number==0)
-        if(afs_index_valid)
-            identity = 0;
-        else
-            identity = 3;
-    else
-        identity = frame_number;
+    out.put(0, 1);
+    const unsigned identity = frame_number == 0 ? (afs_index_valid ? 0 : 3) :
+        (modeE && frame_number > 1 ? frame_number - 1 : frame_number);
     out.put(identity, 2);
-    out.put(channel.spectral_occupancy, 4);
+    out.put(modeE, 1);
+    out.put(channel.spectral_occupancy, 3);
     out.put(channel.interleaver_depth, 1);
     out.put(channel.msc_mode, 2);
     out.put(channel.sdc_mode, 1);
     out.put(service_pattern, 4);
     out.put(reconfiguration_index, 3);
-    out.put(0, 2); // rfu
-    is_audio = service[short_id].audio_ref.length()>0;
-    ca_active = service[short_id].conditional_access;
-    out.put(service[short_id].service_identifier);
-    out.put(short_id, 2);
-    out.put((is_audio && ca_active)?1:0, 1);
-    out.put(service[short_id].language, 4);
-    out.put(is_audio?0:1, 1);
-    out.put(service[short_id].service_descriptor, 5);
-    out.put((!is_audio && ca_active)?1:0, 1);
-    out.put(0, 6); // rfa
-
-    // 8-bit CRC
-    size_t len = out.size();
-    char crc_buf[8];
-    for(size_t i=0; i<len; i++)
-        crc_buf[i]=out[i];
-    unsigned long c = CRC(crc_buf, len, 8, 0x11d, true);
-    out.put(c, 8);
-    //printf("fac frame=%u afs valid=%u, id=%u crc is %02lx\n", frame_number, afs_index_valid?1:0, identity, c);
-    //fflush(stdout);
+    out.put(modeE && (frame_number & 1), 1);
+    out.put(0, 1);
+    for (int i = 0; i < (modeE ? 2 : 1); ++i) {
+        const auto& ids = mux_plan[rep] == 'A' ? audio : data;
+        short_id = ids.at(mux_plan[rep+1] - '1');
+        rep += 2;
+        if (!mux_plan[rep]) rep = 0;
+        const bool is_audio = service[short_id].audio_ref.length()>0;
+        const bool ca_active = service[short_id].conditional_access;
+        out.put(service[short_id].service_identifier);
+        out.put(short_id, 2);
+        out.put((is_audio && ca_active)?1:0, 1);
+        out.put(service[short_id].language, 4);
+        out.put(is_audio?0:1, 1);
+        out.put(service[short_id].service_descriptor, 5);
+        out.put((!is_audio && ca_active)?1:0, 1);
+        out.put(0, 6); // rfa
+    }
+    // ES 201 980 §6.3.5 pads before CRC calculation. TS 102 820 fig 5
+    // places the alignment nibble AFTER the CRC on the wire.
+    bytevector padded(out);
+    if (modeE) padded.put(0, 4);
+    out.put(CRC(reinterpret_cast<const char*>(padded.data().data()), padded.size(), 8, 0x11d, true), 8);
+    if (modeE) out.put(0, 4);
     fac = out.data();
 }

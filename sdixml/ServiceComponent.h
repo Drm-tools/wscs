@@ -49,6 +49,7 @@ public:
     std::string typestring;
     enum  {audio_sce, text_sce, data_stream_sce, data_packet_mode_sce, unspecified_sce} type;
     int bytes_per_frame;
+    bool mode_e = false; // 100 ms logical frames, two per audio super frame
     int bytes_better_protected; // live encoding needs this!
     bool loop;
     int enhancement;
@@ -81,6 +82,8 @@ public: // audio SCEs
     int SBR;
     int audio_mode;
     int audio_sampling_rate;
+    enum { XHE_MIN_LUFS = -31, XHE_MAX_LUFS = -10, XHE_DEFAULT_LUFS = -20 };
+    int xhe_loudness = XHE_DEFAULT_LUFS;
     int crc;
     int hvxc_rate;
     int coder_field;

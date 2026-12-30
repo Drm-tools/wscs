@@ -246,7 +246,8 @@ using namespace std;
 #define XHE_CHECK(call, what) do { int r_ = (call); if (r_ >= IIS_XHEAACENC_ERROR_FIRST) { \
     cerr << "xHE-AAC encoder: " << what << " failed, code " << r_ << endl; return false; } } while (0)
 
-XheEncoder::XheEncoder() : hEncoder(nullptr), iChannels(2), info(), pending(), dLoudness(-23.0), quiet(false) {}
+XheEncoder::XheEncoder(int loudnessLUFS)
+    : hEncoder(nullptr), iChannels(2), info(), pending(), dLoudness(loudnessLUFS), quiet(false) {}
 XheEncoder::~XheEncoder() { Close(); }
 
 
@@ -323,7 +324,7 @@ bool XheEncoder::OpenEncoderAtOrBelow(int channels, int& iBitRate, int iStep, in
     return true;
 }
 
-bool XheEncoder::Start(int channels, int iSuperFrameBytes, vector<uint8_t>& staticConfig)
+bool XheEncoder::Start(int channels, int iSuperFrameBytes, vector<uint8_t>& staticConfig, bool modeE)
 {
     iChannels = channels;
     if (iSuperFrameBytes > 4096) {
@@ -334,7 +335,7 @@ bool XheEncoder::Start(int channels, int iSuperFrameBytes, vector<uint8_t>& stat
     /* This encoder only accepts bit rates in steps of 2 kbit/s (at least 16 kbit/s for
        stereo, 12 kbit/s for mono). The difference to the capacity is padded. */
     const int iRateStep = 2000;
-    int iBitRate = (iSuperFrameBytes * 8 * 5 / 2 / iRateStep) * iRateStep; /* first guess */
+    int iBitRate = (iSuperFrameBytes * (modeE ? 40 : 20) / iRateStep) * iRateStep; /* first guess */
     int iFrameSamples = 0;
     vector<uint8_t> asc;
     unsigned ascBits = 0;
@@ -347,7 +348,7 @@ bool XheEncoder::Start(int channels, int iSuperFrameBytes, vector<uint8_t>& stat
             return false;
         /* Share of the super frame left for the access units: the header (2 bytes) and,
            for every frame, its directory entry (2) and CRC (2) */
-        const double framesPerSF = 0.4 * 48000.0 / iFrameSamples;
+        const double framesPerSF = (modeE ? 0.2 : 0.4) * 48000.0 / iFrameSamples;
         if (framesPerSF > 15.0) {
             /* ETSI ES 201 980 5.3: at most 15 audio frames (directory entries) per super frame */
             cerr << "xHE-AAC: the encoder uses " << iFrameSamples << " sample frames at this bit rate, which gives more than 15 audio frames per super frame" << endl;
@@ -537,9 +538,10 @@ void XHEAACSuperFrameEncoder::build(vector<uint8_t>& superFrame, unsigned bitRes
         cerr << "xHE-AAC super frame size error: " << superFrame.size() << " != " << superFrameSize << endl;
 }
 
-bool XheEncoder::StaticConfig(int channels, int superFrameBytes, vector<uint8_t>& staticConfig)
+bool XheEncoder::StaticConfig(int channels, int superFrameBytes, vector<uint8_t>& staticConfig,
+                              bool modeE, int loudnessLUFS)
 {
-    XheEncoder e;
+    XheEncoder e(loudnessLUFS);
     e.quiet = true;
-    return e.Start(channels, superFrameBytes, staticConfig);
+    return e.Start(channels, superFrameBytes, staticConfig, modeE);
 }

@@ -63,6 +63,7 @@
           <sbr>0</sbr>
           <sampling_rate>48000</sampling_rate>
           <audio_mode>0</audio_mode>
+          <xhe_loudness>-20</xhe_loudness>
           <coder_field>0</coder_field>
           <source_selector>file:/path/to/audio.wav</source_selector>
         </component>

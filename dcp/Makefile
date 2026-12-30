@@ -27,9 +27,9 @@ clean: clean-custom
 $(STATIC): $(OBJ)
 	ar r $(STATIC) $(OBJ)
 	ranlib $(STATIC)
-test: $(OBJ) main.cpp
+test: $(STATIC) main.cpp
 	$(CXX) $(LIBS) $(CXXFLAGS) main.cpp -o test -L. -ldcp -lxml2 -lsdixml -lcommon
-dcpjoin: $(OBJ) dcpjoin.cpp
+dcpjoin: $(STATIC) dcpjoin.cpp
 	$(CXX) $(LIBS) $(CXXFLAGS) dcpjoin.cpp -o dcpjoin -L. -lrt -lpcap -ldcp -lxml2 -lsdixml -lcommon -lrs
 
 tar: $(SRC) version.cpp

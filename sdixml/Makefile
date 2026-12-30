@@ -32,7 +32,7 @@ clean: clean-custom
 $(STATIC): $(OBJ)
 	ar r $(STATIC) $(OBJ)
 	ranlib $(STATIC)
-test: $(OBJ) main.cpp
+test: $(STATIC) main.cpp
 	$(CXX) $(LIBS) $(CXXFLAGS) main.cpp -o test -L. -L../common -lsdixml -lxml2 -lcommon
 
 tar: $(HDR) $(SRC) version.cpp Makefile

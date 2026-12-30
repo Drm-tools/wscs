@@ -53,10 +53,11 @@ public:
 protected:
     void Close();
     bool OpenEncoder(int bitrate);
-    bool OpenSource();
+    bool ConfigureEncoder(ServiceComponent& config);
+    bool OpenSource(std::string sel);
     /* read n sample frames (interleaved, srcChannels each) at the source rate */
     bool ReadSource(std::vector<float>& pcm, size_t frames);
-    /* one 400 ms block of 16 bit samples at the encoder rate, encChannels interleaved */
+    /* one 200 or 400 ms block of 16 bit samples at the encoder rate, encChannels interleaved */
     bool GetBlock(std::vector<int16_t>& block);
     void BuildSuperFrame(std::vector<uint8_t>& out);
 
@@ -64,7 +65,6 @@ protected:
     snd_pcm_t* hAlsa;
     SNDFILE* hFile;
     SRC_STATE* hSrc;
-    bool misconfigured;
     bool isFile;
     int srcRate;        /* sample rate of the source */
     int srcChannels;    /* channels delivered by the source */
@@ -72,11 +72,11 @@ protected:
     int encRate;        /* encoder input rate (core rate, doubled for SBR) */
     int aot;
     int frameLength;    /* samples per channel in an encoder frame */
-    int numFrames;      /* audio frames per 400 ms super frame */
+    std::vector<uint8_t> secondHalf;
+    int numFrames;      /* audio frames per audio super frame */
     int headerBytes;
     int payloadBytes;   /* bytes for frames, excluding header and CRCs */
     int higherBytes;    /* bytes of each frame in the higher protected part */
-    bool isXhe;
     XheEncoder* xhe;
     XHEAACSuperFrameEncoder xheMux;
     std::vector<uint8_t> encOut;

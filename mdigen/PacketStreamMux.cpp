@@ -82,7 +82,7 @@ void PacketStreamMux::ReConfigure(const Stream& config)
     size_t num_unspecified_components = 0;
     // add up the requests
     for(size_t i=0; i<num_components; i++) {
-        int target_bits_in_100_frames = 40 * current.component[i].target_bitrate;
+        int target_bits_in_100_frames = (current.component[i].mode_e ? 10 : 40) * current.component[i].target_bitrate;
         if(target_bits_in_100_frames>0) {
             // 1 token represents 1 bit in 100 frames
             tokens_per_frame[i] = target_bits_in_100_frames;

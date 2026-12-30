@@ -104,7 +104,10 @@ void DrmMux::ReConfigure(const DrmMuxConfig& config, unsigned int initial_reconf
         ServiceComponent& c = st.component[0];
         if(c.audio_coding != ServiceComponent::AUDIO_CODING_XHE_AAC)
             continue;
-        if(!XheEncoder::StaticConfig(c.audio_mode == 0 ? 1 : 2, c.bytes_per_frame, c.audio_config)) {
+        const int superframeBytes = c.bytes_per_frame * (c.mode_e ? 2 : 1);
+        if (!XheEncoder::StaticConfig(c.audio_mode == 0 ? 1 : 2, superframeBytes,
+                                      c.audio_config, c.mode_e, c.xhe_loudness)) {
+            if (c.mode_e) throw string("Invalid xHE-AAC configuration for stream ") + st.id;
             cerr << "xHE-AAC: can't get the static config for stream " << st.id << endl;
             return;
         }
@@ -120,9 +123,11 @@ void DrmMux::ReConfigure(const DrmMuxConfig& config, unsigned int initial_reconf
             num_data++;
         }
     }
+    if (wanted.channel.robustness_mode == 4 && num_audio + num_data != int(config.service.size()))
+        throw string("Each Mode E service needs an audio or data reference");
     if( (num_audio==4) && (num_data==0) )
         service_pattern = 0; // special case of 4 audio services
-    if( (num_audio==0) && (num_data==4) )
+    else if( (num_audio==0) && (num_data==4) )
         service_pattern = 0x0f; // special case of 4 data services
     else {
         service_pattern = (num_audio<<2)+num_data;
@@ -193,7 +198,7 @@ void DrmMux::NextSuperFrame()
 
 void DrmMux::NextFrame(DrmTime& timestamp)
 {
-    uint8_t fac_frame = frame_count % 3;
+    uint8_t fac_frame = frame_count % (robustness_mode == 4 ? 4 : 3);
     if(fac_frame==0) {
         NextSuperFrame();
         // Service Description Channel

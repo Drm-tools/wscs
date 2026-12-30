@@ -190,7 +190,7 @@ for the `mdigen` to use on air.
 
 The optional `mdigen-drtv` build uses the WSCS logical-frame clock to run
 the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/drtv-sync-video/docs/libdrtv.md)
-0.4.0 or later. A single FFmpeg process sends timestamped video and audio
+0.4.1 or later. A single FFmpeg process sends timestamped video and audio
 through a NUT pipe. No intermediate packet carousel or audio file is needed.
 The ordinary `mdigen` build retains its existing dependencies.
 
@@ -260,6 +260,9 @@ and pictures of a two-second interval. Unused capacity is zero-filled.
 For 10 kbit/s xHE-AAC in the Mode E example, set `audio_coding` to 3,
 `sbr` to 0, `sampling_rate` to 48000 and `audio_mode` to 0. Set audio
 `bytes_per_frame` to 140 and video `bytes_per_frame` to 1390.
+For 48 kHz xHE-AAC, libdrtv marks the video header with the audio sample
+position derived from the first audio superframe of each interval. Use a
+DRTV 001 V0.7.0 receiver for this video. The DRM audio framing is unchanged.
 WSCS sends the USAC configuration in SDC type 9 and splits each 280-byte
 audio superframe across two logical frames. The 11.2 kbit/s allocation
 includes the variable border directory, CRCs and padding. Access units

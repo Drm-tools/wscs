@@ -71,6 +71,8 @@ def check_usac(stream):
 def check_mdi(data):
     audio = bytearray()
     interval = bytearray()
+    borders = 0
+    timing = 180000
     complete = 0
     for i in range(frames):
         size = int.from_bytes(data[2:6], 'big') + 12
@@ -85,6 +87,11 @@ def check_mdi(data):
             pos += 8 + bits//8
         assert len(tags[b'str0']) == audio_bytes
         audio.extend(tags[b'str0'])
+        if xhe and i % 2 == 0:
+            borders += tags[b'str0'][0] >> 4
+            if i % 20 == 0:
+                # The last AU is still open. This test profile uses 4096 samples per AU.
+                timing = (i+2)*4800 - max(0,borders-1)*4096
         video = tags[b'str1']
         assert len(video) == video_bytes
         if not any(video):
@@ -92,9 +99,9 @@ def check_mdi(data):
             assert i < 40 + 10*reserve or i % 20
             continue
         assert i >= 40 + 10*reserve and i % 20 < 18
-        assert video[0] == (0x2b if xhe else 0x23)
+        assert video[0] == (0x6b if xhe else 0x23)
         assert video[1] == (1+i//20) % 256
-        assert int.from_bytes(video[4:8], 'big') == 180000
+        assert int.from_bytes(video[4:8], 'big') == timing
         size = int.from_bytes(video[8:10], 'big')
         offset = int.from_bytes(video[10:12], 'big')
         assert offset == len(interval) == (i%20)*(video_bytes-16) < size

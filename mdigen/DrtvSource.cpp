@@ -3,6 +3,7 @@
 #include "FDKAudioSCE.h"
 #include <aacenc_lib.h>
 #include <drtv/live.hpp>
+#include <drtv/xhe.hpp>
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavutil/intreadwrite.h>
@@ -162,13 +163,14 @@ public:
 class Audio : public FDKAudioSCE {
 public:
     std::vector<int16_t> samples;
-    unsigned delay = 0;
+    unsigned delay = 0, samplesPerUnit = 0;
     bool OpenSource() override
     {
         if (encRate != 48000) return false;
         if (isXhe) {
             // Encoder lookahead is already buffered. Only decoded priming shifts PCM.
             if (!xhe || !xhe->PrimingSamples(delay)) return false;
+            samplesPerUnit = xhe->samplesPerUnit;
         } else {
             AACENC_InfoStruct info{};
             if (!hAacEncoder ||
@@ -192,6 +194,7 @@ public:
 // zero, then hand the synchronous video field to stream one.
 class Programme : public StreamMux {
     Audio audio;
+    drtv::XheTiming timing;
     std::unique_ptr<drtv::Live> live;
     Input input; // joins the capture thread before destroying live
     unsigned frames;
@@ -252,6 +255,8 @@ public:
         audio.samples.swap(f.pcm);
         out.clear();
         audio.NextFrame(out, bytes);
+        if (audio.samplesPerUnit && !out.empty())
+            timing.stamp(field,f.video.number,audio.current.mode_e,out.front(),audio.samplesPerUnit);
         missing += f.missing_samples;
         if (f.video.number % frames == 0) {
             const auto s = live->stats();

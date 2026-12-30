@@ -54,6 +54,7 @@ public:
     bool Start(int channels, int superFrameBytes, std::vector<uint8_t>& staticConfig, bool modeE = false);
     /* Feed interleaved 16 bit samples at 48 kHz, returns the access units which are ready */
     bool Process(const int16_t* pcm, size_t numInterleaved, std::vector<std::vector<uint8_t> >& frames);
+    unsigned samplesPerUnit = 0;
     bool PrimingSamples(unsigned& samples) const;
     void Close();
     /* Just the static config for this channel count and super frame size, nothing is kept open */

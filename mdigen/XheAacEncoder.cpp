@@ -375,6 +375,7 @@ bool XheEncoder::Start(int channels, int iSuperFrameBytes, vector<uint8_t>& stat
     cerr << "xHE-AAC encoder: " << iChannels << " channel(s), " << iBitRate << " bit/s, "
          << iFrameSamples << " samples per frame at 48 kHz, static config " << staticConfig.size() << " bytes" << endl;
     pending.clear();
+    samplesPerUnit = unsigned(iFrameSamples);
     return true;
 }
 

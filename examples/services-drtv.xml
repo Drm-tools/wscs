@@ -28,6 +28,7 @@
       <components>
         <component id="video" xsi:type="data_stream" implementor="DRTV">
           <encoder_id>video</encoder_id><source_selector>vvc:qp=38</source_selector>
+          <!-- For a video in Libras, replace 5254 with 525401627A73. -->
           <application_domain>0</application_domain><application_data>5254</application_data>
         </component>
       </components>

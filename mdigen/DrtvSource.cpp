@@ -18,6 +18,18 @@ extern "C" {
 #include <unistd.h>
 
 namespace {
+bool drtvApplication(const vector<uint8_t>& data)
+{
+    if (data.size() != 2 && data.size() != 6) return false;
+    if (data[0] != 0x52 || data[1] != 0x54) return false;
+    if (data.size() == 2) return true;
+    // Signed video role followed by a lowercase ISO 639-3 code.
+    if (data[2] != 1) return false;
+    for (size_t i = 3; i < data.size(); ++i)
+        if (data[i] < 'a' || data[i] > 'z') return false;
+    return true;
+}
+
 // NUT carries both streams over one unseekable descriptor. The external
 // FFmpeg capture process owns input formats, clock recovery and conversion.
 class Input {
@@ -208,9 +220,9 @@ public:
             (a.audio_coding != ServiceComponent::AUDIO_CODING_AAC &&
              a.audio_coding != ServiceComponent::AUDIO_CODING_XHE_AAC) ||
             a.source_selector != "drtv:stdin" || v.packet_mode != 0 ||
-            v.application_domain != 0 || v.application_data != vector<uint8_t>{0x52,0x54} ||
+            v.application_domain != 0 || !drtvApplication(v.application_data) ||
             v.enhancement || v.bytes_per_frame <= 16 || a.mode_e != v.mode_e)
-            throw runtime_error("expected native DRM audio and a dedicated synchronous DRTV stream (tentative application 5254)");
+            throw runtime_error("expected native DRM audio and a dedicated synchronous DRTV stream (5254, optionally followed by 01 and a three-letter sign language code)");
         string sel = v.source_selector;
         drtv::Format format;
         if (sel.compare(0,5,"hevc:") == 0) {

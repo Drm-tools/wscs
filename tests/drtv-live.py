@@ -13,6 +13,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 dream = Path(sys.argv[1]).resolve()
+libras = sys.argv[2:] == ['--libras']
 sd = sys.argv[2:] == ['--sd']
 xhe = sys.argv[2:] == ['--xhe']
 audio_bytes = 140 if xhe else 290
@@ -89,7 +90,8 @@ def check_mdi(data):
         if b'sdc_' in tags:
             sdc = tags[b'sdc_']
             assert binascii.crc_hqx(sdc[:-2], 0xffff) ^ 0xffff == int.from_bytes(sdc[-2:], 'big')
-            seen_video |= bytes.fromhex('06 51 00 52 54') in sdc
+            descriptor = '0e 51 00 52 54 01 62 7a 73' if libras else '06 51 00 52 54'
+            seen_video |= bytes.fromhex(descriptor) in sdc
         assert len(tags[b'str0']) == audio_bytes
         audio.extend(tags[b'str0'])
         if xhe and i % 2 == 0:
@@ -136,6 +138,8 @@ with tempfile.TemporaryDirectory() as name:
         sock.bind(('127.0.0.1', 0))
         port = str(sock.getsockname()[1])
     xml = (root/'examples/services-drtv.xml').read_text().replace('29827', port)
+    if libras:
+        xml = xml.replace('>5254<', '>525401627A73<')
     if xhe:
         xml = xml.replace('<audio_coding>0</audio_coding><sbr>1</sbr><sampling_rate>24000',
                           '<audio_coding>3</audio_coding><sbr>0</sbr><sampling_rate>48000')
@@ -187,6 +191,8 @@ with tempfile.TemporaryDirectory() as name:
         assert tx.returncode == 0 or b'Mode E MDI input timed out' in txlog, txlog
         assert rx.returncode == 0 and b'errors=0 rate=48000' in status, status
         assert re.search(rb'DRTV synchronous video AUs=[1-9]', status), status
+        if libras:
+            assert b'sign-language=bzs' in status, status
         samples = array.array('h', pcm)[::2]
         if sys.byteorder != 'little':
             samples.byteswap()

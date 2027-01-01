@@ -276,6 +276,13 @@ identifier `5254`. No packet fields are present. The example uses Mode E,
 16-QAM, mono HE-AAC and 1,240 video bytes per 100 ms. Restart to change
 the configuration.
 
+For video in a sign language, append the role byte `01` and the three
+lowercase ASCII letters of the ISO 639-3 code, encoded as hexadecimal.
+For Libras (`bzs`), set `<application_data>525401627A73</application_data>`.
+This optional DRTV extension adds four SDC bytes. It leaves audio language
+and stream sizes unchanged. Earlier Dream builds only recognise video
+with the two-byte identifier alone. Keep `5254` for unlabelled video.
+
 Select `hevc:qp=36` with x265 enabled in libdrtv or `vvc:qp=38` for VVC.
 HEVC accepts QP 0 through 51 and VVC 0 through 63. Each active video
 field has a 16-byte header. The remaining bytes carry the directory

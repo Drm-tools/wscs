@@ -39,7 +39,7 @@ class MOTEncoder
 {
 public:
 
-  struct Flags { bool directory_mode;
+  struct Flags { bool directory_mode; bool repeat_directory;
            bool crc; bool send_compressed_dir; bool send_uncompressed_dir;
            bool always_send_mime_type; };
 

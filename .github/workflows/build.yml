@@ -31,6 +31,9 @@ jobs:
       run: |
         make -j4
 
+    - name: Check Ginga directory and late tune-in
+      run: python3 tests/ginga.py
+
     - name: Test live packet file updates
       run: make -C mdigen check-packet-file
 

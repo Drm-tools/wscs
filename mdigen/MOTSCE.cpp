@@ -74,6 +74,7 @@ void MOTSCE::ReConfigure(const ServiceComponent& config)
     //cout << "MOT::ReConfigure current packet size " << current.packet_size << endl; cout.flush();
     uint16_t uat = 0;
     flags.directory_mode = true;
+    flags.repeat_directory = false;
     flags.always_send_mime_type = true;
     flags.crc = false;
     flags.send_compressed_dir = false;
@@ -123,6 +124,9 @@ void MOTSCE::GetParams(xmlNodePtr n)
                 n=-1;
                 parseBool(c, "directory_mode", &n);
                 if(n!=-1) flags.directory_mode = (n==0)?false:true;
+                n=-1;
+                parseBool(c, "repeat_directory", &n);
+                if(n!=-1) flags.repeat_directory = n!=0;
                 n=-1;
                 parseBool(c, "always_send_mime_type", &n);
                 if(n!=-1) flags.always_send_mime_type = (n==0)?false:true;

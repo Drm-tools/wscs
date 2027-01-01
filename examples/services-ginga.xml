@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<drm_multiplex_configuration xmlns="http://www.drm.org/schema/drm"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <mux_general>
+    <mdi_destinations>
+      <mdi_destination>dcp.file://dump.mdi</mdi_destination>
+    </mdi_destinations>
+    <transmission_offset>-1</transmission_offset>
+    <send_sdc_time>0</send_sdc_time>
+  </mux_general>
+  <channel>
+    <robustness_mode>1</robustness_mode>
+    <spectrum_occupancy>3</spectrum_occupancy>
+    <interleaver_depth>0</interleaver_depth>
+    <msc_mode>0</msc_mode>
+    <sdc_mode>0</sdc_mode>
+    <msc_protection_level>
+      <part_a>1</part_a><part_b>1</part_b><hierarchical>0</hierarchical>
+    </msc_protection_level>
+  </channel>
+  <streams>
+    <stream id="s0" xsi:type="data_packet_mode">
+      <components>
+        <component id="ginga" xsi:type="data_packet" implementor="MOT">
+          <private>
+            <directory_mode>1</directory_mode>
+            <repeat_directory>1</repeat_directory>
+            <use_crc>1</use_crc>
+            <always_send_mime_type>0</always_send_mime_type>
+            <profiles>
+              <profile><id>1</id><index>main.ncl</index></profile>
+            </profiles>
+          </private>
+          <encoder_id>ginga</encoder_id>
+          <source_selector>ginga</source_selector>
+          <!-- Tentative Ginga ID 4749 (GI) in DRM domain 0. -->
+          <application_domain>0</application_domain>
+          <application_data>4749</application_data>
+          <data_unit_indicator>1</data_unit_indicator>
+        </component>
+      </components>
+      <error_protection>eep</error_protection>
+      <bytes_per_frame>1048</bytes_per_frame>
+      <bytes_better_protected>0</bytes_better_protected>
+      <packet_length>128</packet_length>
+    </stream>
+  </streams>
+  <services>
+    <service>
+      <label>Ginga</label>
+      <!-- Identify this data service through the SDC. -->
+      <service_descriptor>0</service_descriptor>
+      <service_identifier>475247</service_identifier>
+      <country>BR</country>
+      <language>12</language>
+      <data_ref>ginga</data_ref>
+    </service>
+  </services>
+  <afs/>
+</drm_multiplex_configuration>

@@ -3,6 +3,7 @@
 #include "FDKAudioSCE.h"
 #include <aacenc_lib.h>
 #include <drtv/live.hpp>
+#include <drtv/diveemo.hpp>
 #include <drtv/xhe.hpp>
 extern "C" {
 #include <libavformat/avformat.h>
@@ -15,6 +16,7 @@ extern "C" {
 #include <memory>
 #include <poll.h>
 #include <thread>
+#include <type_traits>
 #include <unistd.h>
 
 namespace {
@@ -39,6 +41,7 @@ class Input {
     AVPacket* packet = nullptr;
     std::thread reader;
     unsigned pictures = 0, channels = 0;
+    int sampleRate = 48000;
     std::atomic<bool> failed{false};
     std::mutex startup;
     std::condition_variable primed;
@@ -66,7 +69,7 @@ class Input {
         return AVERROR_EXIT;
     }
 
-    void ingest(drtv::Live& live)
+    template<class Source> void ingest(Source& live)
     {
         std::vector<int16_t> pcm;
         bool firstWait = true;
@@ -75,7 +78,10 @@ class Input {
             const int rc = av_read_frame(format, packet);
             if (stop) break;
             if (rc == AVERROR_EOF) {
-                cerr << "DRTV: end of input, draining to silence and zero fill" << endl;
+                if constexpr (std::is_same_v<Source,drtv::diveemo::Live>) {
+                    live.finish();
+                    cerr << "Diveemo: end of input, draining to idle fields" << endl;
+                } else cerr << "DRTV: end of input, draining to silence and zero fill" << endl;
                 return;
             }
             if (rc < 0 || packet->pts < 0 || packet->size <= 0 ||
@@ -84,12 +90,12 @@ class Input {
                 throw runtime_error("invalid NUT packet or missing timestamp");
             const bool video = packet->stream_index == 0;
             const auto tb = format->streams[packet->stream_index]->time_base;
-            const auto unit = video ? AVRational{2,int(pictures)} : AVRational{1,48000};
+            const auto unit = video ? AVRational{2,int(pictures)} : AVRational{1,sampleRate};
             const auto index = av_rescale_q(packet->pts, tb, unit);
             if (index < 0 || av_rescale_q(index, unit, tb) != packet->pts)
                 throw runtime_error("timestamp outside the configured A/V grid");
             if (!video) {
-                if (packet->size % (2 * channels) || packet->size > int(96000 * channels))
+                if (packet->size % (2 * channels) || packet->size > 2 * sampleRate * int(channels))
                     throw runtime_error("invalid PCM packet size");
                 pcm.resize(packet->size / 2);
                 for (size_t i = 0; i < pcm.size(); ++i)
@@ -118,9 +124,10 @@ public:
         avio_context_free(&io);
     }
 
-    drtv::Video open(unsigned count, int qp)
+    drtv::Video open(unsigned count, int qp, int rate = 48000)
     {
         channels = count;
+        sampleRate = rate;
         format = avformat_alloc_context();
         packet = av_packet_alloc();
         if (!format || !packet) throw bad_alloc();
@@ -138,9 +145,9 @@ public:
         auto* v = stream->codecpar;
         auto* a = format->streams[1]->codecpar;
         if (v->codec_id != AV_CODEC_ID_RAWVIDEO || v->codec_tag != MKTAG('I','4','2','0') ||
-            a->codec_id != AV_CODEC_ID_PCM_S16LE || a->sample_rate != 48000 ||
+            a->codec_id != AV_CODEC_ID_PCM_S16LE || a->sample_rate != sampleRate ||
             a->ch_layout.nb_channels != int(channels))
-            throw runtime_error("expected planar I420 video followed by matching 48 kHz s16le audio");
+            throw runtime_error("expected planar I420 video followed by matching s16le audio at " + to_string(rate) + " Hz");
         const auto fps = stream->avg_frame_rate.num ? stream->avg_frame_rate : stream->r_frame_rate;
         for (unsigned n : drtv::picture_counts)
             if (fps.den > 0 && av_cmp_q(fps, {int(n),2}) == 0) pictures = n;
@@ -152,7 +159,7 @@ public:
         return spec;
     }
 
-    void start(drtv::Live& live)
+    template<class Source> void start(Source& live)
     {
         reader = std::thread([this,&live] {
             try { ingest(live); }
@@ -170,6 +177,57 @@ public:
         if (failed) throw runtime_error("invalid initial A/V packets");
     }
     bool error() const { return failed; }
+};
+
+unsigned reserveSeconds(unsigned fallback)
+{
+    const char* value = std::getenv("DRTV_BUFFER_SECONDS");
+    if (!value) return fallback;
+    const string text(value);
+    if (text.empty() || text.size() > 2 || text.find_first_not_of("0123456789") != string::npos)
+        throw runtime_error("DRTV_BUFFER_SECONDS must be an even number from 0 to 60");
+    return unsigned(stoi(text));
+}
+
+class Diveemo : public StreamMux {
+    std::unique_ptr<drtv::diveemo::Live> live;
+    Input input;
+    unsigned interval, phase = 0;
+public:
+    explicit Diveemo(const ServiceComponent& component)
+    {
+        namespace tv = drtv::diveemo;
+        if (component.misconfiguration || component.source_selector != "diveemo:stdin" ||
+            component.packet_mode != 0 || component.enhancement || component.application_domain != 0 ||
+            component.application_data != tv::application_data())
+            throw runtime_error("Expected synchronous TV signalling for AVC and AAC-LC");
+        tv::Profile profile;
+        profile.field_bytes = component.bytes_per_frame;
+        profile.mode_e = component.mode_e;
+        interval = profile.fields();
+        const auto reserve = reserveSeconds(0);
+        live.reset(new tv::Live(profile,reserve));
+        const auto spec = input.open(1,profile.qp,tv::rate);
+        if (spec.width != tv::width || spec.height != tv::height || spec.pictures != tv::pictures ||
+            spec.sar.width*11 != spec.sar.height*12)
+            throw runtime_error("Diveemo requires 176x144 at 8 fps with SAR 12:11");
+        cerr << "Diveemo: AVC 176x144 8 fps, AAC-LC mono 24 kHz, "
+             << interval << " fields per interval, startup " << 4+reserve << " s" << endl;
+        input.start(*live);
+    }
+    void NextFrame(vector<uint8_t>& out) override
+    {
+        if (input.error()) throw runtime_error("Diveemo capture failed");
+        out = live->next();
+        if (++phase == interval) {
+            phase = 0;
+            const auto stats = live->stats();
+            cerr << "Diveemo encoded=" << stats.encoded << " qp=" << stats.qp
+                 << " late=" << stats.late << " omitted=" << stats.omitted
+                 << " missing_video=" << stats.missing_pictures
+                 << " missing_pcm=" << stats.missing_samples << endl;
+        }
+    }
 };
 
 class Audio : public FDKAudioSCE {
@@ -245,13 +303,7 @@ public:
         if (audio.current.misconfiguration) throw runtime_error("cannot configure DRTV audio");
         const unsigned channels = a.audio_mode == 0 ? 1 : 2;
         const auto spec = input.open(channels,qp);
-        unsigned buffer = format == drtv::Format::hevc ? 0 : 10;
-        if (const char* value = std::getenv("DRTV_BUFFER_SECONDS")) {
-            const string text(value);
-            if (text.empty() || text.size() > 2 || text.find_first_not_of("0123456789") != string::npos)
-                throw runtime_error("DRTV_BUFFER_SECONDS must be an even number from 0 to 60");
-            buffer = unsigned(stoi(text));
-        }
+        const unsigned buffer = reserveSeconds(format == drtv::Format::hevc ? 0 : 10);
         live.reset(new drtv::Live(p, spec, channels, audio.delay, buffer));
         cerr << "DRTV: " << spec.width << "x" << spec.height << " " << spec.pictures/2.
              << " fps, SAR " << spec.sar.width << ":" << spec.sar.height
@@ -292,12 +344,25 @@ public:
 
 bool configureDrtv(const vector<Stream>& cfg, vector<StreamMux*>& streams)
 {
-    if (!streams.empty() && dynamic_cast<Programme*>(streams.front()))
+    if (!streams.empty() && (dynamic_cast<Programme*>(streams.front()) || dynamic_cast<Diveemo*>(streams.front())))
         throw string("Restart mdigen to change a live DRTV programme");
+    if (cfg.size() == 1 && cfg[0].stream_type == Stream::data_stream &&
+        cfg[0].component.size() == 1 && cfg[0].component.front().implementor == "Diveemo") {
+        if (!streams.empty()) throw string("Restart mdigen to select Diveemo");
+        try {
+            streams.reserve(1);
+            streams.push_back(new Diveemo(cfg[0].component.front()));
+        } catch (const std::exception& e) {
+            throw string("Diveemo: ") + e.what();
+        }
+        return true;
+    }
     bool requested = false;
     for (const auto& stream : cfg)
-        for (const auto& c : stream.component)
+        for (const auto& c : stream.component) {
+            if (c.implementor == "Diveemo") throw string("Diveemo requires one synchronous stream");
             if (c.implementor == "DRTV") requested = true;
+        }
     if (!requested) return false;
     if (!streams.empty() || cfg.size() != 2 || cfg[0].stream_type != Stream::audio ||
         cfg[1].stream_type != Stream::data_stream || cfg[0].component.size() != 1 ||

@@ -3,13 +3,17 @@
 # Emit one normalized timestamped A/V feed on stdout. No shell evaluation of URLs.
 set -eu
 usage() {
-    echo "Usage: $0 file PATH | stream URL | camera VIDEO_DEVICE ALSA_DEVICE" >&2
+    echo "Usage: $0 file PATH | once PATH | stream URL | camera VIDEO_DEVICE ALSA_DEVICE" >&2
     exit 2
 }
 case "${1:-}" in
     file)
         [[ $# == 2 ]] || usage
         input=(-re -stream_loop -1 -i "$2")
+        audio=0:a:0 ;;
+    once)
+        [[ $# == 2 ]] || usage
+        input=(-re -i "$2")
         audio=0:a:0 ;;
     stream)
         [[ $# == 2 ]] || usage
@@ -23,6 +27,11 @@ case "${1:-}" in
         audio=1:a:0 ;;
     *) usage ;;
 esac
+rate=48000
+if [[ ${DRTV_PROFILE:-drtv} == diveemo ]]; then
+    DRTV_SIZE=176x144 DRTV_DAR=4:3 DRTV_FPS=8 DRTV_CHANNELS=1
+    rate=24000
+fi
 size=${DRTV_SIZE:-512x288}
 fps=${DRTV_FPS:-15}
 channels=${DRTV_CHANNELS:-1}
@@ -42,5 +51,5 @@ esac
 vf="fps=$fps:start_time=0,scale=w='min($w,max(2,trunc($h*dar/($sar)/2)*2))':h='min($h,max(2,trunc($w*($sar)/dar/2)*2))',pad=$w:$h:(ow-iw)/2:(oh-ih)/2,setsar=sar=$sar:max=65535"
 exec ffmpeg -nostdin -v error "${input[@]}" -map 0:v:0 -map "$audio" \
     -vf "$vf" -pix_fmt yuv420p -c:v rawvideo \
-    -af 'aresample=48000:async=1000:first_pts=0' -ac "$channels" -c:a pcm_s16le \
+    -af "aresample=$rate:async=1000:first_pts=0" -ac "$channels" -c:a pcm_s16le \
     -f nut pipe:1

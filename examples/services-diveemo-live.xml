@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<drm_multiplex_configuration xmlns="http://www.drm.org/schema/drm"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <!-- Live Diveemo lab profile, local output only. No public assignment. -->
+  <mux_general>
+    <mdi_destinations><mdi_destination>dcp.file://dump.mdi</mdi_destination></mdi_destinations>
+    <transmission_offset>-1</transmission_offset>
+    <send_sdc_time>0</send_sdc_time>
+  </mux_general>
+  <channel>
+    <robustness_mode>0</robustness_mode><spectrum_occupancy>5</spectrum_occupancy>
+    <interleaver_depth>1</interleaver_depth><msc_mode>0</msc_mode><sdc_mode>0</sdc_mode>
+    <msc_protection_level><part_a>1</part_a><part_b>1</part_b><hierarchical>0</hierarchical></msc_protection_level>
+  </channel>
+  <streams>
+    <stream id="s0" xsi:type="data_stream">
+      <components>
+        <component id="diveemo" xsi:type="data_stream" implementor="Diveemo">
+          <encoder_id>video</encoder_id><source_selector>diveemo:stdin</source_selector>
+          <application_domain>0</application_domain>
+          <!-- TV (5456), followed by lab configuration for AVC and AAC-LC. -->
+          <application_data>5456000030000580902019200C</application_data>
+        </component>
+      </components>
+      <error_protection>eep</error_protection><bytes_per_frame>2749</bytes_per_frame>
+      <bytes_better_protected>0</bytes_better_protected>
+    </stream>
+  </streams>
+  <services>
+    <service><label>Diveemo lab</label><service_descriptor>27</service_descriptor>
+      <service_identifier>D00001</service_identifier><language>0</language>
+      <data_ref>s0</data_ref>
+    </service>
+  </services>
+  <afs/>
+</drm_multiplex_configuration>

@@ -2,5 +2,5 @@
 #pragma once
 #include "StreamMux.h"
 
-// Build the two linked streams together, before the multiplex clock starts.
+// Configure either the linked RT components or one combined TV stream.
 bool configureDrtv(const std::vector<Stream>& config, std::vector<StreamMux*>& streams);

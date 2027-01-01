@@ -27,6 +27,7 @@ The examples are in [`examples/`](examples). Each is a complete services file; c
 | File | Channel | Services |
 |---|---|---|
 | [`services-drtv.xml`](examples/services-drtv.xml) | mode E, 100 kHz, 16-QAM | [Live DRTV](#live-drtv-audio-and-video), HE-AAC and synchronous video with `5254` (RT) |
+| [`services-diveemo-live.xml`](examples/services-diveemo-live.xml) | mode A, 20 kHz, 64-QAM | [Live Diveemo](#live-diveemo), combined AVC and AAC-LC |
 | [`services-diveemo.xml`](examples/services-diveemo.xml) | mode A, 20 kHz, 64-QAM | Offline [Diveemo lab replay](#diveemo-lab-replay), FAC 27 and `5456` (TV) |
 | `services-mode-e.xml` | mode E, 100 kHz, 4-QAM | HE-AAC, text and MOT slideshow to `dump.mdi` |
 | `services-fdk-example.xml` | mode B, 10 kHz, 64-QAM | HE-AAC mono (776 bytes/frame) with a slideshow (272 bytes) |
@@ -191,7 +192,7 @@ each run, with fdk-aac's `NOTICE`.
 
 The optional `mdigen-drtv` build uses the WSCS logical-frame clock to run
 the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/main/docs/libdrtv.md)
-0.4.1 or later. A single FFmpeg process sends timestamped video and audio
+0.4.2 or later. A single FFmpeg process sends timestamped video and audio
 through a NUT pipe. No intermediate packet carousel or audio file is needed.
 The ordinary `mdigen` build retains its existing dependencies.
 
@@ -320,6 +321,43 @@ Run `python3 tests/drtv-live.py "$DREAM" --sd` for a 22-second 480p30
 loopback with a ten-second reserve and a three-second capture pause. It
 checks the 16:9 signalling at the WSCS input, video sequence starts, audio
 onset and the absence of reported late encodes, overflows or missing PCM.
+
+## Live Diveemo
+
+Build `mdigen-drtv` as [above](#live-drtv-audio-and-video) with libdrtv
+0.4.2 or later, `-DDRTV_DIVEEMO=ON` and libavcodec with libx264 and AAC.
+The [candidate profile](https://github.com/rafael2k/DRTV/blob/main/docs/diveemo.md#live-transmission)
+carries AVC and AAC-LC together in one synchronous stream. This requires
+a receiver that understands the combined format. Historical receiver
+compatibility remains unverified.
+
+Run from the WSCS root. The [example](examples/services-diveemo-live.xml)
+writes `dump.mdi` in the current directory. Choose an unused destination
+before starting.
+
+```sh
+DRTV_PROFILE=diveemo examples/drtv-capture camera /dev/video0 default |
+    mdigen/mdigen-drtv examples/diveemo.conf
+```
+
+Replace `camera /dev/video0 default` with `file programme.mkv` to loop a
+file, `stream URL` for live network input, or `once programme.mkv` to
+send the file once and continue with idle fields. The helper supplies
+176 × 144 pictures at 8 fps for 4:3 display and 24 kHz mono PCM.
+libdrtv encodes both tracks, assigns timestamps and packs the combined
+access units into 2,749 bytes every 400 ms. The initial delay is four
+seconds. Set `DRTV_BUFFER_SECONDS` on the mdigen side to add an even
+number of seconds between 0 and 60.
+
+For an automated Mode A and Mode E test run
+
+```sh
+python3 -B tests/diveemo-live.py /path/to/DRTV --dream /path/to/dream
+```
+
+Omit `--dream /path/to/dream` to skip the Mode A waveform loopback.
+The test uses the independent Python reader in the DRTV checkout and
+FFmpeg to decode both elementary streams. No radio hardware is required.
 
 ## Diveemo lab replay
 

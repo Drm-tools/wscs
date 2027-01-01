@@ -74,7 +74,7 @@ FDKAudioSCE.o: FDKAudioSCE.h XheAacEncoder.h
 XheAacEncoder.o: XheAacEncoder.h
 msc-drtv.o: msc.cpp DrtvSource.h
 	$(CPP) $(DRTV_FLAGS) -DHAVE_DRTV -c $< -o $@
-DrtvSource.o: DrtvSource.cpp DrtvSource.h FDKAudioSCE.h XheAacEncoder.h $(DRTV_PREFIX)/include/drtv/live.hpp $(DRTV_PREFIX)/include/drtv/drtv.hpp $(DRTV_PREFIX)/include/drtv/xhe.hpp
+DrtvSource.o: DrtvSource.cpp DrtvSource.h FDKAudioSCE.h XheAacEncoder.h $(DRTV_PREFIX)/include/drtv/live.hpp $(DRTV_PREFIX)/include/drtv/drtv.hpp $(DRTV_PREFIX)/include/drtv/xhe.hpp $(DRTV_PREFIX)/include/drtv/diveemo.hpp $(wildcard $(DRTV_PREFIX)/lib/libdrtv.a)
 	$(CPP) $(DRTV_FLAGS) -c $< -o $@
 mdigen-drtv: $(filter-out msc.o,$(OBJ)) $(LIVEOBJ) main.o msc-drtv.o DrtvSource.o
 	$(CPP) $(CXXFLAGS) -DNOT_JUST_A_TEST_GENERATOR BBCSceFactory.cpp $^ -o $@ $(LIBS) $(LIVELIBS) $(DRTV_LIBS)

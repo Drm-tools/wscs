@@ -26,6 +26,7 @@ The examples are in [`examples/`](examples). Each is a complete services file; c
 
 | File | Channel | Services |
 |---|---|---|
+| [`services-diveemo.xml`](examples/services-diveemo.xml) | mode A, 20 kHz, 64-QAM | Offline [Diveemo lab replay](#diveemo-lab-replay), FAC 27 and `5456` (TV) |
 | `services-mode-e.xml` | mode E, 100 kHz, 4-QAM | HE-AAC, text and MOT slideshow to `dump.mdi` |
 | `services-fdk-example.xml` | mode B, 10 kHz, 64-QAM | HE-AAC mono (776 bytes/frame) with a slideshow (272 bytes) |
 | `services-xhe-example.xml` | mode B, 10 kHz, 64-QAM | xHE-AAC mono, 1048 bytes/frame |
@@ -185,6 +186,27 @@ builds `mdigen` with AddressSanitizer and LeakSanitizer and runs the four exampl
 changing slides and reading the configuration again meanwhile. It fails on any memory error or leak,
 and CI runs it on every push. The sanitizers are for tests only: run `make clean` and `make` again
 for the `mdigen` to use on air.
+
+## Diveemo lab replay
+
+The [Mode A example](examples/services-diveemo.xml) uses a single synchronous
+data service with FAC value 27 and DRM application identifier `5456` (ASCII
+`TV`). The remaining application bytes describe the AVC and AAC-LC streams.
+The example follows the [candidate Diveemo profile](https://github.com/rafael2k/DRTV/blob/main/docs/diveemo.md#wire-assumptions).
+Historical receiver compatibility and public assignment remain unverified.
+
+Build the ordinary `mdigen` and supply the [synthetic reference multiplex](https://github.com/rafael2k/DRTV/blob/main/vectors/diveemo-lab.mdi).
+From the WSCS root run
+
+```sh
+python3 -B tests/diveemo.py /path/to/DRTV/vectors/diveemo-lab.mdi
+```
+
+The test extracts 51 complete 2,749-byte fields, passes them through the
+File encoder, then compares the FAC, SDC, stream allocation and payload
+of every frame. It runs offline. The live DRTV encoder uses `5254` (`RT`)
+and a separate native audio stream. Exchanging the two identifiers cannot
+convert one payload format into the other.
 
 ## Live DRTV audio and video
 

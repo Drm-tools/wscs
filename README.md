@@ -26,6 +26,7 @@ The examples are in [`examples/`](examples). Each is a complete services file; c
 
 | File | Channel | Services |
 |---|---|---|
+| [`services-drtv.xml`](examples/services-drtv.xml) | mode E, 100 kHz, 16-QAM | [Live DRTV](#live-drtv-audio-and-video), HE-AAC and synchronous video with `5254` (RT) |
 | [`services-diveemo.xml`](examples/services-diveemo.xml) | mode A, 20 kHz, 64-QAM | Offline [Diveemo lab replay](#diveemo-lab-replay), FAC 27 and `5456` (TV) |
 | `services-mode-e.xml` | mode E, 100 kHz, 4-QAM | HE-AAC, text and MOT slideshow to `dump.mdi` |
 | `services-fdk-example.xml` | mode B, 10 kHz, 64-QAM | HE-AAC mono (776 bytes/frame) with a slideshow (272 bytes) |
@@ -38,7 +39,10 @@ The examples are in [`examples/`](examples). Each is a complete services file; c
     cd examples && ../mdigen/mdigen mdigen.conf
 
 Relative paths, in `mdigen.conf` and in the services file, are taken from the current directory.
-`mdigen` also writes `processed.xml` and `test.xml` (the configuration as it read it) there.
+`mdigen` writes `processed.xml` after expanding XInclude and `test.xml` with
+parameter comments and resolved stream sizes. To reuse the annotated
+configuration, copy `test.xml` to a new name and point `main_config` at
+the copy. Each configuration load overwrites both generated files.
 
 ## DRM+ over MDI
 
@@ -61,7 +65,7 @@ Pass the path to Dream as an argument to also check audio and slideshow recovery
 [TS 102 820 V4.1.1](https://www.etsi.org/deliver/etsi_ts/102800_102899/102820/04.01.01_60/ts_102820v040101p.pdf)
 uses DMDI version 1.0 and four 100 ms packets per Mode E transmission superframe.
 Use robustness 4, occupancy 0, interleaver 0, MSC 3 (4-QAM) or 0 (16-QAM),
-SDC 1 (robust) or 0, and EEP with protection level 0–3 in part B.
+SDC 1 (4-QAM, rate 1/4) or 0 (4-QAM, rate 1/2), and EEP with protection level 0–3 in part B.
 Stream sizes are bytes per 100 ms. Each audio superframe spans two packets.
 Use a 24 kHz AAC core with optional SBR, 48 kHz AAC without SBR, or 48 kHz
 xHE-AAC. One audio superframe is limited to 4096 bytes here. Use another
@@ -80,7 +84,12 @@ In the audio component:
 - DRM30 `sampling_rate`: 12000 or 24000 (the AAC rate; with SBR the encoder runs at twice that); 48000 for xHE-AAC
 - xHE-AAC: `audio_mode` 0 (mono) or 2 (stereo, parametric at low rates), `sbr` 0. The SDC audio entity
   carries the xHEAACStaticConfig() which `mdigen` gets from the encoder. The 4-QAM SDC does not have room
-  for it on the narrow channels and in mode D: use `sdc_mode` 0 (16-QAM)
+  for it on narrow DRM30 channels and in mode D. Use `sdc_mode` 0 (16-QAM) there.
+- `<xhe_loudness>-20</xhe_loudness>` sets the xHE-AAC live loudness target per audio
+  component in DRM30 and DRM+. Enter a whole number from −31 to −10 LUFS. The default
+  is −20 LUFS. Invalid values produce a warning and use the default. Use −23 to retain
+  the previous target. The encoder and the SDC type 9 configuration use the same value.
+  AAC-LC and HE-AAC ignore this setting.
 - `source_selector`: `file:/path/audio.wav` (any libsndfile format, looped, resampled) or
   `alsa:<device>` (live capture)
 
@@ -178,40 +187,10 @@ compatible for binary distribution and gives no patent licence.
 The CI build (GitHub Actions, Ubuntu) keeps the binary as the `mdigen-ubuntu-latest` artifact of
 each run, with fdk-aac's `NOTICE`.
 
-## Memory errors and leaks
-
-    make clean && make -j4 SANITIZE=address && tests/leaks.sh
-
-builds `mdigen` with AddressSanitizer and LeakSanitizer and runs the four examples for a minute,
-changing slides and reading the configuration again meanwhile. It fails on any memory error or leak,
-and CI runs it on every push. The sanitizers are for tests only: run `make clean` and `make` again
-for the `mdigen` to use on air.
-
-## Diveemo lab replay
-
-The [Mode A example](examples/services-diveemo.xml) uses a single synchronous
-data service with FAC value 27 and DRM application identifier `5456` (ASCII
-`TV`). The remaining application bytes describe the AVC and AAC-LC streams.
-The example follows the [candidate Diveemo profile](https://github.com/rafael2k/DRTV/blob/main/docs/diveemo.md#wire-assumptions).
-Historical receiver compatibility and public assignment remain unverified.
-
-Build the ordinary `mdigen` and supply the [synthetic reference multiplex](https://github.com/rafael2k/DRTV/blob/main/vectors/diveemo-lab.mdi).
-From the WSCS root run
-
-```sh
-python3 -B tests/diveemo.py /path/to/DRTV/vectors/diveemo-lab.mdi
-```
-
-The test extracts 51 complete 2,749-byte fields, passes them through the
-File encoder, then compares the FAC, SDC, stream allocation and payload
-of every frame. It runs offline. The live DRTV encoder uses `5254` (`RT`)
-and a separate native audio stream. Exchanging the two identifiers cannot
-convert one payload format into the other.
-
 ## Live DRTV audio and video
 
 The optional `mdigen-drtv` build uses the WSCS logical-frame clock to run
-the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/drtv-sync-video/docs/libdrtv.md)
+the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/main/docs/libdrtv.md)
 0.4.1 or later. A single FFmpeg process sends timestamped video and audio
 through a NUT pipe. No intermediate packet carousel or audio file is needed.
 The ordinary `mdigen` build retains its existing dependencies.
@@ -231,7 +210,7 @@ make -j4 drtv
 For a local VVenC build, set `VVENC_PREFIX` to its installation prefix and
 prepend `$VVENC_PREFIX/lib` to `LD_LIBRARY_PATH` before building and running.
 
-For a local test, use Dream's `drtv-sync-video` branch with `libvvdec-dev`. In three
+For a local test, build [Dream with DRTV support](https://github.com/Drm-tools/dream/blob/drtv-sync-video/docs/VIDEO.md) and `libvvdec-dev`. In three
 terminals in the same working directory, start the receiver, modulator
 and content server in that order. Use an unused FIFO name and the absolute
 path to the selected Dream executable in `DREAM` in both Dream terminals.
@@ -331,6 +310,8 @@ Run `python3 tests/drtv-live.py "$DREAM"` for a 12-second local test with
 a generated colour field and tone. It checks MDI, synchronous fragment offsets and
 interval CRCs, video sequence starts, live I/Q demodulation and audio onset.
 
+Run `python3 tests/drtv-live.py "$DREAM" --libras` to verify the extended
+SDC descriptor and its reception by a sign-language-aware Dream build.
 Run `python3 tests/drtv-live.py "$DREAM" --xhe` to exercise compact HEVC
 and xHE-AAC. This also checks the USAC frame border directory and the
 header and access unit CRCs across superframe boundaries.
@@ -339,3 +320,33 @@ Run `python3 tests/drtv-live.py "$DREAM" --sd` for a 22-second 480p30
 loopback with a ten-second reserve and a three-second capture pause. It
 checks the 16:9 signalling at the WSCS input, video sequence starts, audio
 onset and the absence of reported late encodes, overflows or missing PCM.
+
+## Diveemo lab replay
+
+The [Mode A example](examples/services-diveemo.xml) uses a single synchronous
+data service with FAC value 27 and DRM application identifier `5456` (ASCII
+`TV`). The remaining application bytes describe the AVC and AAC-LC streams.
+The example follows the [candidate Diveemo profile](https://github.com/rafael2k/DRTV/blob/main/docs/diveemo.md#wire-assumptions).
+Historical receiver compatibility and public assignment remain unverified.
+
+Build the ordinary `mdigen` and supply the [synthetic reference multiplex](https://github.com/rafael2k/DRTV/blob/main/vectors/diveemo-lab.mdi).
+From the WSCS root run
+
+```sh
+python3 -B tests/diveemo.py /path/to/DRTV/vectors/diveemo-lab.mdi
+```
+
+The test extracts 51 complete 2,749-byte fields, passes them through the
+File encoder, then compares the FAC, SDC, stream allocation and payload
+of every frame. It runs offline. The live DRTV encoder uses `5254` (`RT`)
+and a separate native audio stream. Exchanging the two identifiers cannot
+convert one payload format into the other.
+
+## Memory errors and leaks
+
+    make clean && make -j4 SANITIZE=address && tests/leaks.sh
+
+builds `mdigen` with AddressSanitizer and LeakSanitizer and runs the four examples for a minute,
+changing slides and reading the configuration again meanwhile. It fails on any memory error or leak,
+and CI runs it on every push. The sanitizers are for tests only: run `make clean` and `make` again
+for the `mdigen` to use on air.

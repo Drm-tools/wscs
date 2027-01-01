@@ -47,7 +47,7 @@ bool StripAccessUnit(const ConfigInfo& info, const uint8_t* au, size_t n, std::v
 class XheEncoder
 {
 public:
-    XheEncoder();
+    explicit XheEncoder(int loudnessLUFS);
     ~XheEncoder();
     /* Open the encoder for a super frame of superFrameBytes. Returns the xHEAACStaticConfig()
        for the SDC audio entity. */
@@ -58,7 +58,8 @@ public:
     bool PrimingSamples(unsigned& samples) const;
     void Close();
     /* Just the static config for this channel count and super frame size, nothing is kept open */
-    static bool StaticConfig(int channels, int superFrameBytes, std::vector<uint8_t>& staticConfig, bool modeE = false);
+    static bool StaticConfig(int channels, int superFrameBytes, std::vector<uint8_t>& staticConfig,
+                             bool modeE, int loudnessLUFS);
 private:
     bool OpenEncoder(int channels, int iBitRate, int& iFrameSamples, std::vector<uint8_t>& asc, unsigned& ascBits);
     bool OpenEncoderAtOrBelow(int channels, int& iBitRate, int iStep, int& iFrameSamples, std::vector<uint8_t>& asc, unsigned& ascBits);

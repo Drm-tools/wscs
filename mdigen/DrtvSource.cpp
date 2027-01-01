@@ -176,12 +176,12 @@ class Audio : public FDKAudioSCE {
 public:
     std::vector<int16_t> samples;
     unsigned delay = 0, samplesPerUnit = 0;
-    bool OpenSource() override
+    bool OpenSource(std::string) override
     {
         if (encRate != 48000) return false;
-        if (isXhe) {
+        if (xhe) {
             // Encoder lookahead is already buffered. Only decoded priming shifts PCM.
-            if (!xhe || !xhe->PrimingSamples(delay)) return false;
+            if (!xhe->PrimingSamples(delay)) return false;
             samplesPerUnit = xhe->samplesPerUnit;
         } else {
             AACENC_InfoStruct info{};

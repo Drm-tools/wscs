@@ -58,6 +58,12 @@ check-packet-file: ../tests/packet-file.cpp PacketFileSCE.o PacketSCE.o packeten
 	$(CPP) $(CXXFLAGS) $^ -o "$$dir/check" $(LIBS) -lcommon; \
 	cd "$$dir"; ./check
 
+.PHONY: check-fdk-reconfigure
+check-fdk-reconfigure: ../tests/fdk-reconfigure.cpp FDKAudioSCE.o XheAacEncoder.o
+	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	$(CPP) $(CXXFLAGS) $^ -o "$$dir/check" $(LIBS) $(LIVELIBS) -lcommon; \
+	cd "$$dir"; ./check
+
 # Opt-in live A/V build. Keep the ordinary mdigen free of VVC/FFmpeg dependencies.
 DRTV_PREFIX ?= /usr/local
 # Use the system package unless a local codec build was selected.

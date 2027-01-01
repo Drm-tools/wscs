@@ -37,7 +37,8 @@ def packets(data):
         yield tags
 
 
-def check(frames, xhe):
+def check(frames, xhe, loudness):
+    found_loudness = False
     first = int.from_bytes(frames[0]['dlfc'], 'big')
     text = bytearray()
     for i, tags in enumerate(frames):
@@ -79,29 +80,65 @@ def check(frames, xhe):
                 assert end <= len(sdc)-2
                 if not (sdc[pos] & 1) and sdc[pos+1] >> 4 == 0:
                     descriptions.append(sdc[pos+1:end])
+                if xhe and sdc[pos+1] >> 4 == 9:
+                    # Final xHE-AAC config extension is type 0, length 1,
+                    # followed by the quarter-LU code and zero alignment.
+                    tail = int.from_bytes(sdc[end-3:end], 'big')
+                    extension = 0x10100 + 4*loudness + 231
+                    assert any(tail & ((1 << (17+pad))-1) == extension << pad
+                               for pad in range(8)), (hex(tail), loudness)
+                    found_loudness = True
                 pos = end
             assert descriptions == [tags['sdci']]
         assert len(tags['str0']) == (1258 if xhe else 349)
         assert len(tags['str1']) == 272
         text.extend(tags['str0'][-4:])
     assert b'DRM+ from WSCS' in text
+    assert found_loudness == xhe
 
 
-def run(work, xhe):
+def run(work, profile, setting=None, expected=-20):
+    xhe = profile == "xHE-AAC"
     config = (ROOT / 'examples/services-mode-e.xml').read_text()
     if xhe:
         for key, value in [('msc_mode', 0), ('sdc_mode', 0), ('audio_coding', 3),
                            ('sbr', 0), ('sampling_rate', 48000)]:
             config = re.sub(f'<{key}>[0-9]+', f'<{key}>{value}', config)
-    (work / 'services.xml').write_text(config)
-    count = 64 if DREAM else 8
-    (work / 'mdigen.conf').write_text(
-        '<drm><main_config>services.xml</main_config><utco>0</utco>'
-        f'<max_frames>{count-1}</max_frames></drm>')
-    subprocess.run([ROOT/'mdigen/mdigen', work/'mdigen.conf'], cwd=work, check=True, timeout=20)
-    frames = list(packets((work/'dump.mdi').read_bytes()))
-    assert len(frames) == count
-    check(frames, xhe)
+    elif profile == "AAC-LC":
+        config = config.replace('<sbr>1', '<sbr>0').replace('<sampling_rate>24000', '<sampling_rate>48000')
+    if setting is not None:
+        config = config.replace('</audio_mode>', f'</audio_mode><xhe_loudness>{setting}</xhe_loudness>')
+    # Operators copy the annotated export into service. Check the comments
+    # and run mdigen again using that copy, including the resolved MSC sizes.
+    for source, count in [('services.xml', 8), ('annotated.xml', 64 if DREAM else 8)]:
+        (work / source).write_text(config)
+        (work / 'mdigen.conf').write_text(
+            f'<drm><main_config>{source}</main_config><utco>0</utco>'
+            f'<max_frames>{count-1}</max_frames></drm>')
+        for name in ('test.xml', 'dump.mdi'):
+            (work / name).unlink(missing_ok=True)
+        result = subprocess.run([ROOT/'mdigen/mdigen', work/'mdigen.conf'], cwd=work,
+                                stderr=subprocess.PIPE, check=True, timeout=20)
+        assert b'bad sample rate' not in result.stderr, result.stderr
+        frames = list(packets((work/'dump.mdi').read_bytes()))
+        assert len(frames) == count
+        check(frames, xhe, expected)
+        exported = (work / 'test.xml').read_text()
+        if xhe:
+            assert f'<xhe_loudness>{expected}</xhe_loudness>' in exported
+            assert f'target {expected} LUFS'.encode() in result.stderr
+        else:
+            assert '<xhe_loudness>' not in exported
+        if source == 'annotated.xml':
+            assert exported == config
+        comments = ' '.join(re.findall(r'<!--(.*?)-->', exported, re.S))
+        for value in ('4 = mode_e', '0 = 100 kHz', '0 = 600 ms', '3 = 4-QAM',
+                      '0 = 4-QAM, code rate 1/2', '1 = 4-QAM, code rate 1/4',
+                      'error_protection=eep', 'bytes_better_protected=0',
+                      '100 ms', '200 ms', '48000', 'parametric stereo', 'packet_length'):
+            assert value in comments, value
+        assert 'eep_high' not in comments and '(undefined)' not in exported
+        config = exported
     if not DREAM:
         return
     subprocess.run([DREAM, '-n', '-t', '--mode-e', '--mdiin', 'dump.mdi', '--iq-out',
@@ -133,5 +170,9 @@ with tempfile.TemporaryDirectory() as directory:
     with wave.open(str(work/'audio.wav'), 'wb') as audio:
         audio.setparams((1, 2, 48000, 0, 'NONE', ''))
         audio.writeframes(pcm.tobytes())
-    for xhe in (False, True):
-        run(work, xhe)
+    for profile in ("HE-AAC", "AAC-LC", "xHE-AAC"):
+        run(work, profile)
+    run(work, "xHE-AAC", "-23", -23)
+    if not DREAM:
+        for invalid in ("-32", "-9", "-18.5", "bad"):
+            run(work, "xHE-AAC", invalid)

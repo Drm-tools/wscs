@@ -99,8 +99,6 @@ void DrmMux::ReConfigure(const DrmMuxConfig& config, unsigned int initial_reconf
     // so that it is known for the SDC of this configuration and of the next one
     for(size_t i=0; i<wanted.stream.size(); i++) {
         Stream& st = wanted.stream[i];
-        for (ServiceComponent& component : st.component)
-            component.mode_e = wanted.channel.robustness_mode == 4;
         if(st.stream_type != Stream::audio || st.component.empty())
             continue;
         ServiceComponent& c = st.component[0];
@@ -108,7 +106,7 @@ void DrmMux::ReConfigure(const DrmMuxConfig& config, unsigned int initial_reconf
             continue;
         const int superframeBytes = c.bytes_per_frame * (c.mode_e ? 2 : 1);
         if (!XheEncoder::StaticConfig(c.audio_mode == 0 ? 1 : 2, superframeBytes,
-                                      c.audio_config, c.mode_e)) {
+                                      c.audio_config, c.mode_e, c.xhe_loudness)) {
             if (c.mode_e) throw string("Invalid xHE-AAC configuration for stream ") + st.id;
             cerr << "xHE-AAC: can't get the static config for stream " << st.id << endl;
             return;

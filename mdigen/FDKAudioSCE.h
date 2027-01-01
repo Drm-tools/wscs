@@ -53,7 +53,8 @@ public:
 protected:
     void Close();
     bool OpenEncoder(int bitrate);
-    virtual bool OpenSource();
+    bool ConfigureEncoder(ServiceComponent& config);
+    virtual bool OpenSource(std::string sel);
     /* read n sample frames (interleaved, srcChannels each) at the source rate */
     bool ReadSource(std::vector<float>& pcm, size_t frames);
     /* one 200 or 400 ms block of 16 bit samples at the encoder rate, encChannels interleaved */
@@ -64,7 +65,6 @@ protected:
     snd_pcm_t* hAlsa;
     SNDFILE* hFile;
     SRC_STATE* hSrc;
-    bool misconfigured;
     bool isFile;
     int srcRate;        /* sample rate of the source */
     int srcChannels;    /* channels delivered by the source */
@@ -77,7 +77,6 @@ protected:
     int headerBytes;
     int payloadBytes;   /* bytes for frames, excluding header and CRCs */
     int higherBytes;    /* bytes of each frame in the higher protected part */
-    bool isXhe;
     XheEncoder* xhe;
     XHEAACSuperFrameEncoder xheMux;
     std::vector<uint8_t> encOut;

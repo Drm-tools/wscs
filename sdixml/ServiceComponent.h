@@ -82,6 +82,8 @@ public: // audio SCEs
     int SBR;
     int audio_mode;
     int audio_sampling_rate;
+    enum { XHE_MIN_LUFS = -31, XHE_MAX_LUFS = -10, XHE_DEFAULT_LUFS = -20 };
+    int xhe_loudness = XHE_DEFAULT_LUFS;
     int crc;
     int hvxc_rate;
     int coder_field;

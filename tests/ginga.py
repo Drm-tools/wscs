@@ -62,17 +62,17 @@ def groups(stream, tag, frame_size, packet_size):
                 group = None
 
 
-def check(work, app, audio_size):
+def check(work, app, audio_size, entry):
     stream = list(frames((work / 'dump.mdi').read_bytes()))
-    # SDC type 5, packet mode with data units, DRM domain, AppID 1.
+    # SDC type 5, packet mode with data units, DRM domain, tentative GI.
     if audio_size:
         assert all(len(frame[b'str0']) == audio_size for frame in stream)
-        assert bytes.fromhex('08 51 c0 41 00 01') in stream[0][b'sdc_']
+        assert bytes.fromhex('08 51 c0 41 47 49') in stream[0][b'sdc_']
         packets = (b'str1', 272, 68)
     else:
         # FAC data service with application signalled only in SDC.
         assert (number(stream[0][b'fac_'][:8]) >> 7) & 0x3f == 0x20
-        assert bytes.fromhex('08 50 c0 80 00 01') in stream[0][b'sdc_']
+        assert bytes.fromhex('08 50 c0 80 47 49') in stream[0][b'sdc_']
         packets = (b'str0', 1048, 131)
     files = [p for p in app.rglob('*') if p.is_file()]
     bodies = {}
@@ -82,7 +82,7 @@ def check(work, app, audio_size):
         payload = group[9:-2]
         assert number(group[7:9]) == len(payload)
         if group[0] == 0x76:
-            assert b'\xe2\x09\x01main.ncl' in payload
+            assert bytes([0xe2, len(entry)+1, 1]) + entry.encode() in payload
             for path in files:
                 assert path.relative_to(app).as_posix().encode() in payload
             directory = payload
@@ -96,7 +96,7 @@ def check(work, app, audio_size):
     raise AssertionError('no complete carousel after late tune-in')
 
 
-def run(config, folder, audio_size=0, last_frame=6):
+def run(config, folder, audio_size=0, last_frame=6, entry='main.ncl'):
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         shutil.copytree(ROOT / 'examples' / folder, work / folder)
@@ -110,10 +110,11 @@ def run(config, folder, audio_size=0, last_frame=6):
             f'<max_frames>{last_frame}</max_frames></drm>')
         subprocess.run([ROOT / 'mdigen/mdigen', work / 'mdigen.conf'],
                        cwd=work, check=True, timeout=20)
-        check(work, work / folder, audio_size)
+        check(work, work / folder, audio_size, entry)
 
 
 run('services-ginga.xml', 'ginga')
 run('services-ginga-notice.xml', 'ginga-notice', 776, 11)
+run('services-ginga-html.xml', 'ginga-html', 776, 23, 'index.html')
 if (ROOT / 'examples/services-mode-e.xml').exists():
     run('services-ginga-mode-e.xml', 'ginga-guide', 349, 31)

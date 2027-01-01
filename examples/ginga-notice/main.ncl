@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ncl id="notice" xmlns="http://www.ncl.org.br/NCL3.0/EDTVProfile">
+<ncl id="notice" xmlns="http://www.ncl.org.br/NCL4.0/NCL4Profile">
   <head/>
   <body>
     <port id="start" component="board"/>

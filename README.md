@@ -31,6 +31,7 @@ The examples are in [`examples/`](examples). Each is a complete services file; c
 | `services-two-audio-example.xml` | mode B, 10 kHz, 16-QAM | two xHE-AAC audio services, 291 bytes each (on air 2026-11-30) |
 | `services-slideshow-example.xml` | mode B, 10 kHz, 16-QAM | xHE-AAC audio (291 bytes) with a slideshow, and a Journaline news service (sharing 291 bytes) |
 | `services-ginga.xml` | mode B, 10 kHz, 64-QAM | Ginga NCL and Lua, data only (1048 bytes/frame) |
+| `services-ginga-html.xml` | mode B, 10 kHz, 64-QAM | HE-AAC mono and a Ginga-HTML5 agenda |
 | `services-ginga-notice.xml` | mode B, 10 kHz, 64-QAM | HE-AAC mono and a Ginga school notice |
 | `services-ginga-mode-e.xml` | mode E, 100 kHz, 4-QAM | HE-AAC mono and an interactive Ginga guide (requires Mode E support) |
 
@@ -81,9 +82,9 @@ makes it programme associated data (the slideshow of that audio service); a serv
   image takes 18 s). The directory is scanned every 2 s: new files are added, changed ones are sent
   again under a new transport id, deleted ones are dropped. Names starting with a dot are skipped, so
   write a new image under a dot name and rename it when it is complete.
-- **Ginga** uses the experimental PUC-Rio radio profile. The DRM application
-  domain is 0, the application data is `0001` and the MOT directory index
-  for profile 1 points to `main.ncl`. The optional `repeat_directory` flag
+- **Ginga** uses DRM domain 0 and tentative application data `4749`
+  (ASCII `GI`). MOT DirectoryIndex profile 1 points to `main.ncl` or
+  `index.html`. The optional `repeat_directory` flag
   sends the directory at the start of every carousel so listeners can tune
   in after transmission starts. Other services keep their existing timing.
 - **MOT broadcast website**: the same with `directory_mode` 1, `application_data` `0003` and the
@@ -167,18 +168,23 @@ for the `mdigen` to use on air.
 
 ## Transmit Ginga applications
 
-The notice uses just NCL and a UTF-8 text file. The station card and
-programme guide use NCLua and the left and right arrow keys. All use
-the experimental identifier described above. Use a coordinated service
-identifier for broadcasts.
+The school notice uses the [NCL 4.0 profile](https://ncl.org.br/NCL4.0/profiles/NCL40.xsd)
+and a UTF-8 text file. The agenda uses self-contained HTML5. These are
+the two presentation formats described in the [TV 3.0 application coding
+guidelines](https://forumsbtvd.org.br/wp-content/uploads/2026/10/SBTVD-TV3.0-OG-08-Application-Coding.pdf)
+for ABNT NBR 25608:2025. MOT carriage is specific to this radio proposal.
+The station card and programme guide retain earlier NCL with NCLua.
+Use `4749` only by prior agreement pending registration. Earlier Dream
+receivers which only recognise `0001` require an update to receive `GI`.
 
 | Configuration in `examples/` | Application folder | Channel | Last frame for 20 seconds |
 | --- | --- | --- | --- |
 | `services-ginga.xml` | `ginga` (station card) | Mode B, data only | 49 |
 | `services-ginga-notice.xml` | `ginga-notice` (school notice) | Mode B, HE-AAC and data | 49 |
+| `services-ginga-html.xml` | `ginga-html` (agenda) | Mode B, HE-AAC and data | 49 |
 | `services-ginga-mode-e.xml` | `ginga-guide` (programme guide) | Mode E, HE-AAC and data | 199 |
 
-Build WSCS and start in the repository root. The two audio configurations
+Build WSCS and start in the repository root. The audio configurations
 loop a local `examples/audio.wav`. Supply your own file or generate a test
 tone with `sox -n -r 48000 -c 1 -b 16 examples/audio.wav synth 4 sine 620 vol 0.1`.
 The station card needs no audio input.
@@ -203,16 +209,16 @@ For live MDI, change the destination in the selected XML file from
 transmitter with `dream -t --mdiin 9998` (add `--mode-e` for DRM+), then
 run mdigen. Remove `max_frames` from `ginga.conf` for continuous operation.
 
-On a [Ginga-capable Dream receiver](https://github.com/Drm-tools/dream/pull/117),
-select the service, open **Ginga (NCL)** and wait for both files.
-Dream looks for [GingaF](https://github.com/ginga-org-br/gingaf) first,
-then TeleMidia Ginga. Use **Choose player…** to select another executable.
-Click **Open in GingaF** or **Open in Ginga** only for applications you trust.
+On a [GI-capable Dream receiver](https://github.com/Drm-tools/dream/tree/drtv-sync-video),
+select **Ginga** and wait for the full carousel. Dream looks for
+[GingaF](https://github.com/ginga-org-br/gingaf) first. NCL can also
+use TeleMidia Ginga. Only open applications from sources you trust.
 
 To use a different application with the same audio and channel, change the
 MOT component's `source_selector` to its folder. For example, use
 `ginga-notice` in the Mode E configuration. Keep references relative to
-`main.ncl` and update the profile index if you rename that file. Mode B
+the entry document. For HTML5, use `ginga-html` and change the
+profile index to `index.html`. Mode B
 uses 776 audio bytes and Mode E uses 349. Both reserve 272 bytes per
 frame for four data packets.
 

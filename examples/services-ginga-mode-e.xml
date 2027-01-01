@@ -53,9 +53,9 @@
           </private>
           <encoder_id>ginga</encoder_id>
           <source_selector>ginga-guide</source_selector>
-          <!-- Experimental PUC-Rio / Dream signalling, not a DAB user application. -->
+          <!-- Tentative Ginga ID 4749 (GI) in DRM domain 0. -->
           <application_domain>0</application_domain>
-          <application_data>0001</application_data>
+          <application_data>4749</application_data>
           <data_unit_indicator>1</data_unit_indicator>
         </component>
       </components>

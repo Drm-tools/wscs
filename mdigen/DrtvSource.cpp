@@ -208,9 +208,9 @@ public:
             (a.audio_coding != ServiceComponent::AUDIO_CODING_AAC &&
              a.audio_coding != ServiceComponent::AUDIO_CODING_XHE_AAC) ||
             a.source_selector != "drtv:stdin" || v.packet_mode != 0 ||
-            v.application_domain != 0 || v.application_data != vector<uint8_t>{0xff,0xff} ||
+            v.application_domain != 0 || v.application_data != vector<uint8_t>{0x52,0x54} ||
             v.enhancement || v.bytes_per_frame <= 16 || a.mode_e != v.mode_e)
-            throw runtime_error("expected native DRM audio and a dedicated synchronous DRTV stream");
+            throw runtime_error("expected native DRM audio and a dedicated synchronous DRTV stream (tentative application 5254)");
         string sel = v.source_selector;
         drtv::Format format;
         if (sel.compare(0,5,"hevc:") == 0) {

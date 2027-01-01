@@ -213,8 +213,10 @@ For a local test, use Dream's `drtv-sync-video` branch with `libvvdec-dev`. In t
 terminals in the same working directory, start the receiver, modulator
 and content server in that order. Use an unused FIFO name and the absolute
 path to the selected Dream executable in `DREAM` in both Dream terminals.
-The example sends MDI only to localhost. The application marker FFFF is
-reserved for lab tests and has no broadcast assignment.
+The example sends MDI only to localhost. The proposed application ID
+`5254` (ASCII `RT`) is for agreed tests pending registration. Update older
+DRTV configurations from `FFFF` to `5254` before transmission. Dream can
+still play the earlier synchronous recordings.
 
 ```sh
 # Receiver. Open the DRM video viewer with Alt+U after service acquisition.
@@ -248,7 +250,7 @@ Keep the FDK audio stream first, using `drtv:stdin` and an AAC configuration
 with 48 kHz encoder input. Use `data_stream` for the second stream and
 its component. The service's `data_ref` must point to the stream ID `s1`.
 SDC type 5 signals the DRM domain, no enhancement and the two-byte lab
-identifier `FFFF`. No packet fields are present. The example uses Mode E,
+identifier `5254`. No packet fields are present. The example uses Mode E,
 16-QAM, mono HE-AAC and 1,240 video bytes per 100 ms. Restart to change
 the configuration.
 

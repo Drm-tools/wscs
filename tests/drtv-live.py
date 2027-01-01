@@ -74,6 +74,7 @@ def check_mdi(data):
     borders = 0
     timing = 180000
     complete = 0
+    seen_video = False
     for i in range(frames):
         size = int.from_bytes(data[2:6], 'big') + 12
         af, data = data[:size], data[size:]
@@ -85,6 +86,10 @@ def check_mdi(data):
             bits = int.from_bytes(af[pos+4:pos+8], 'big')
             tags[af[pos:pos+4]] = af[pos+8:pos+8+bits//8]
             pos += 8 + bits//8
+        if b'sdc_' in tags:
+            sdc = tags[b'sdc_']
+            assert binascii.crc_hqx(sdc[:-2], 0xffff) ^ 0xffff == int.from_bytes(sdc[-2:], 'big')
+            seen_video |= bytes.fromhex('06 51 00 52 54') in sdc
         assert len(tags[b'str0']) == audio_bytes
         audio.extend(tags[b'str0'])
         if xhe and i % 2 == 0:
@@ -116,6 +121,7 @@ def check_mdi(data):
             complete += 1
             interval.clear()
     assert complete >= (frames-40-10*reserve)//20
+    assert seen_video, "missing synchronous RT descriptor"
     assert not data
     if xhe:
         check_usac(audio)

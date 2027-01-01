@@ -27,7 +27,7 @@ CFLAGS += $(SANFLAGS)
 all: all-before mdigen all-after
 
 clean: clean-custom
-	rm -f mditestgenerator mdigen *.o
+	rm -f mditestgenerator mdigen mdigen-drtv *.o
 
 mditestgenerator: $(OBJ) main.o
 	$(CPP) $(CXXFLAGS) BBCSceFactory.cpp $^ -o $@ $(LIBS)
@@ -41,7 +41,7 @@ HDR = XheAacEncoder.h sound.h alsa.h sndfileinput.h oss.h ServiceComponentEncode
 
 SRC  = XheAacEncoder.cpp alsa.cpp sndfileinput.cpp oss.cpp mdigenerator.cpp udpTextSCE.cpp TextEncode.cpp TextFileSCE.cpp CTAudioFileSCE.cpp TranslatingTextSCE.cpp TimedTextSCE.cpp BBCSceFactory.cpp TickerTextSCE.cpp Ticker.cpp wirelist.c fac.cpp TDMStreamMux.cpp StreamMux.cpp msc.cpp drmmux.cpp mdiout.cpp TcpDataSCE.cpp packetencoder.cpp PacketSCE.cpp PacketFileSCE.cpp DataGroupEncoder.cpp MOTSCE.cpp MotObject.cpp MOTEncoder.cpp MotDirectory.cpp PacketStreamMux.cpp FileSCE.cpp CTAudioMemSCE.cpp MonitoredFile.cpp JML.cpp DUFileSCE.cpp JMLSCE.cpp FDKAudioSCE.cpp
 
-tar: $(HDR) $(SRC) svn_version.cpp Makefile main.cpp
+tar: DrtvSource.cpp DrtvSource.h $(HDR) $(SRC) svn_version.cpp Makefile main.cpp
 	$(TAR) zcf ../mdigen-$(VERSION).tar.gz $^ debian
 
 svn_version.cpp: $(SRC) $(HDR)
@@ -63,3 +63,18 @@ check-fdk-reconfigure: ../tests/fdk-reconfigure.cpp FDKAudioSCE.o XheAacEncoder.
 	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
 	$(CPP) $(CXXFLAGS) $^ -o "$$dir/check" $(LIBS) $(LIVELIBS) -lcommon; \
 	cd "$$dir"; ./check
+
+# Opt-in live A/V build. Keep the ordinary mdigen free of VVC/FFmpeg dependencies.
+DRTV_PREFIX ?= /usr/local
+# Use the system package unless a local codec build was selected.
+VVENC_LIBS = $(if $(VVENC_PREFIX),-L$(VVENC_PREFIX)/lib -lvvenc,$(shell pkg-config --libs libvvenc))
+DRTV_FLAGS = $(CXXFLAGS) -std=c++17 -I$(DRTV_PREFIX)/include $(shell pkg-config --cflags libavformat libavcodec libavutil)
+DRTV_LIBS = -L$(DRTV_PREFIX)/lib -ldrtv $(VVENC_LIBS) -lz -pthread $(shell pkg-config --libs libavformat libavcodec libavutil)
+FDKAudioSCE.o: FDKAudioSCE.h XheAacEncoder.h
+XheAacEncoder.o: XheAacEncoder.h
+msc-drtv.o: msc.cpp DrtvSource.h
+	$(CPP) $(DRTV_FLAGS) -DHAVE_DRTV -c $< -o $@
+DrtvSource.o: DrtvSource.cpp DrtvSource.h FDKAudioSCE.h XheAacEncoder.h $(DRTV_PREFIX)/include/drtv/live.hpp $(DRTV_PREFIX)/include/drtv/drtv.hpp $(DRTV_PREFIX)/include/drtv/xhe.hpp $(DRTV_PREFIX)/include/drtv/diveemo.hpp $(wildcard $(DRTV_PREFIX)/lib/libdrtv.a)
+	$(CPP) $(DRTV_FLAGS) -c $< -o $@
+mdigen-drtv: $(filter-out msc.o,$(OBJ)) $(LIVEOBJ) main.o msc-drtv.o DrtvSource.o
+	$(CPP) $(CXXFLAGS) -DNOT_JUST_A_TEST_GENERATOR BBCSceFactory.cpp $^ -o $@ $(LIBS) $(LIVELIBS) $(DRTV_LIBS)

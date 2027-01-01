@@ -26,6 +26,9 @@
 #include <iostream>
 #include "TDMStreamMux.h"
 #include "PacketStreamMux.h"
+#ifdef HAVE_DRTV
+#include "DrtvSource.h"
+#endif
 using namespace std;
 
 MSC::MSC()
@@ -55,6 +58,9 @@ void MSC::ReConfigure(const vector<Stream>& config)
 {
     cout << "MSC::ReConfigure: " << stream.size() << endl;
     cout.flush();
+#ifdef HAVE_DRTV
+    if (configureDrtv(config, stream)) return;
+#endif
     // delete any streams no longer in use
     for(size_t i=config.size(); i<stream.size(); i++)
         delete stream[i];

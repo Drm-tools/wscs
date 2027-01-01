@@ -99,6 +99,10 @@ void DrmMux::ReConfigure(const DrmMuxConfig& config, unsigned int initial_reconf
     // so that it is known for the SDC of this configuration and of the next one
     for(size_t i=0; i<wanted.stream.size(); i++) {
         Stream& st = wanted.stream[i];
+        if (!st.component.empty() && st.component.front().implementor == "Diveemo" &&
+            (wanted.service.size() != 1 || !wanted.service.front().audio_ref.empty() ||
+             wanted.service.front().data_ref != st.id || wanted.service.front().service_descriptor != 27))
+            throw string("Diveemo requires one data service with FAC value 27");
         if(st.stream_type != Stream::audio || st.component.empty())
             continue;
         ServiceComponent& c = st.component[0];

@@ -376,6 +376,17 @@ bool XheEncoder::Start(int channels, int iSuperFrameBytes, vector<uint8_t>& stat
     cerr << "xHE-AAC encoder: " << iChannels << " channel(s), " << iBitRate << " bit/s, "
          << iFrameSamples << " samples per frame at 48 kHz, static config " << staticConfig.size() << " bytes" << endl;
     pending.clear();
+    samplesPerUnit = unsigned(iFrameSamples);
+    return true;
+}
+
+bool XheEncoder::PrimingSamples(unsigned& samples) const
+{
+    int delay = 0;
+    if (!hEncoder || IIS_xHEAACEnc_GetParam(hEncoder, IIS_XHEAACENC_PARAMETER_PRIMING,
+            IIS_XHEAACENC_PARAM_INT, &delay, sizeof(delay)) >= IIS_XHEAACENC_ERROR_FIRST ||
+            delay < 0) return false;
+    samples = unsigned(delay);
     return true;
 }
 

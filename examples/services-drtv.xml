@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<drm_multiplex_configuration xmlns="http://www.drm.org/schema/drm"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <!-- Local loopback test. 5254 (RT) is a tentative identifier. Do not radiate. -->
+  <mux_general>
+    <mdi_destinations><mdi_destination>dcp.udp://127.0.0.1:29827</mdi_destination></mdi_destinations>
+    <transmission_offset>-1</transmission_offset>
+    <send_sdc_time>0</send_sdc_time>
+  </mux_general>
+  <channel>
+    <robustness_mode>4</robustness_mode><spectrum_occupancy>0</spectrum_occupancy>
+    <interleaver_depth>0</interleaver_depth><msc_mode>0</msc_mode><sdc_mode>1</sdc_mode>
+    <msc_protection_level><part_a>1</part_a><part_b>1</part_b><hierarchical>0</hierarchical></msc_protection_level>
+  </channel>
+  <streams>
+    <stream id="s0" xsi:type="audio">
+      <components>
+        <component xsi:type="audio" label="audio" implementor="fdk">
+          <audio_coding>0</audio_coding><sbr>1</sbr><sampling_rate>24000</sampling_rate>
+          <audio_mode>0</audio_mode><coder_field>0</coder_field>
+          <source_selector>drtv:stdin</source_selector>
+        </component>
+      </components>
+      <error_protection>eep</error_protection><bytes_per_frame>290</bytes_per_frame>
+      <bytes_better_protected>0</bytes_better_protected>
+    </stream>
+    <stream id="s1" xsi:type="data_stream">
+      <components>
+        <component id="video" xsi:type="data_stream" implementor="DRTV">
+          <encoder_id>video</encoder_id><source_selector>vvc:qp=38</source_selector>
+          <!-- For a video in Libras, replace 5254 with 525401627A73. -->
+          <application_domain>0</application_domain><application_data>5254</application_data>
+        </component>
+      </components>
+      <error_protection>eep</error_protection><bytes_per_frame>1240</bytes_per_frame>
+      <bytes_better_protected>0</bytes_better_protected>
+    </stream>
+  </streams>
+  <services>
+    <service><label>DRTV Sync</label><service_descriptor>0</service_descriptor>
+      <service_identifier>D00001</service_identifier><country>BR</country><language>12</language>
+      <audio_ref>s0</audio_ref><data_ref>s1</data_ref>
+    </service>
+  </services>
+  <afs/>
+</drm_multiplex_configuration>

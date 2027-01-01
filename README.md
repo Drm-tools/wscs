@@ -26,6 +26,9 @@ The examples are in [`examples/`](examples). Each is a complete services file; c
 
 | File | Channel | Services |
 |---|---|---|
+| [`services-drtv.xml`](examples/services-drtv.xml) | mode E, 100 kHz, 16-QAM | [Live DRTV](#live-drtv-audio-and-video), HE-AAC and synchronous video with `5254` (RT) |
+| [`services-diveemo-live.xml`](examples/services-diveemo-live.xml) | mode A, 20 kHz, 64-QAM | [Live Diveemo](#live-diveemo), combined AVC and AAC-LC |
+| [`services-diveemo.xml`](examples/services-diveemo.xml) | mode A, 20 kHz, 64-QAM | Offline [Diveemo lab replay](#diveemo-lab-replay), FAC 27 and `5456` (TV) |
 | `services-mode-e.xml` | mode E, 100 kHz, 4-QAM | HE-AAC, text and MOT slideshow to `dump.mdi` |
 | `services-fdk-example.xml` | mode B, 10 kHz, 64-QAM | HE-AAC mono (776 bytes/frame) with a slideshow (272 bytes) |
 | `services-xhe-example.xml` | mode B, 10 kHz, 64-QAM | xHE-AAC mono, 1048 bytes/frame |
@@ -184,6 +187,198 @@ compatible for binary distribution and gives no patent licence.
 
 The CI build (GitHub Actions, Ubuntu) keeps the binary as the `mdigen-ubuntu-latest` artifact of
 each run, with fdk-aac's `NOTICE`.
+
+## Live DRTV audio and video
+
+The optional `mdigen-drtv` build uses the WSCS logical-frame clock to run
+the FDK audio encoder and [libdrtv](https://github.com/rafael2k/DRTV/blob/main/docs/libdrtv.md)
+0.4.2 or later. A single FFmpeg process sends timestamped video and audio
+through a NUT pipe. No intermediate packet carousel or audio file is needed.
+The ordinary `mdigen` build retains its existing dependencies.
+
+On Debian 13 (trixie) with the [Hermes repository](https://debian.hermes.radio/hermes/)
+configured, install `libvvenc-dev` and then build libdrtv. In addition to the
+usual WSCS dependencies, install FFmpeg 6 or later with development files
+for libavformat, libavcodec and libavutil, pkg-config and a C++17 compiler.
+From the WSCS root, set the libdrtv installation prefix.
+
+```sh
+export DRTV_PREFIX=/path/to/DRTV/build/local
+export LD_LIBRARY_PATH="$DRTV_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+make -j4 drtv
+```
+
+For a local VVenC build, set `VVENC_PREFIX` to its installation prefix and
+prepend `$VVENC_PREFIX/lib` to `LD_LIBRARY_PATH` before building and running.
+
+For a local test, build [Dream with DRTV support](https://github.com/Drm-tools/dream/blob/drtv-sync-video/docs/VIDEO.md) and `libvvdec-dev`. In three
+terminals in the same working directory, start the receiver, modulator
+and content server in that order. Use an unused FIFO name and the absolute
+path to the selected Dream executable in `DREAM` in both Dream terminals.
+The example sends MDI only to localhost. The proposed application ID
+`5254` (ASCII `RT`) is for agreed tests pending registration. Update older
+DRTV configurations from `FFFF` to `5254` before transmission. Dream can
+still play the earlier synchronous recordings.
+
+```sh
+# Receiver. Open the DRM video viewer with Alt+U after service acquisition.
+mkfifo live.iq192
+"$DREAM" --mode-e -f "$PWD/live.iq192"
+
+# Modulator. No RF output.
+"$DREAM" -n -t --mode-e --mdiin 29827 --iq-out "$PWD/live.iq192"
+
+# Content server. Run from the WSCS root.
+examples/drtv-capture file /path/to/DRTV/vectors/sync.mkv | mdigen/mdigen-drtv examples/drtv.conf
+```
+
+The file source loops at programme speed. For live sources replace the
+last command with one of the following.
+
+```sh
+examples/drtv-capture stream http://127.0.0.1:8000/live.webm | mdigen/mdigen-drtv examples/drtv.conf
+examples/drtv-capture camera /dev/video0 hw:1,0 | mdigen/mdigen-drtv examples/drtv.conf
+```
+
+A stream must have both audio and video. For Icecast use a video-capable
+mount such as WebM, frequent key frames and an initial burst large enough
+to decode on join. Camera mode uses the host clock for V4L2 and ALSA.
+FFmpeg normalizes the picture cadence and resamples audio to the source
+timeline. The NUT input expects I420 followed by 48 kHz signed 16-bit
+little-endian PCM. Both start at zero on the same timeline.
+
+The two streams in `examples/services-drtv.xml` form a dedicated pair.
+Keep the FDK audio stream first, using `drtv:stdin` and an AAC configuration
+with 48 kHz encoder input. Use `data_stream` for the second stream and
+its component. The service's `data_ref` must point to the stream ID `s1`.
+SDC type 5 signals the DRM domain, no enhancement and the two-byte lab
+identifier `5254`. No packet fields are present. The example uses Mode E,
+16-QAM, mono HE-AAC and 1,240 video bytes per 100 ms. Restart to change
+the configuration.
+
+For video in a sign language, append the role byte `01` and the three
+lowercase ASCII letters of the ISO 639-3 code, encoded as hexadecimal.
+For Libras (`bzs`), set `<application_data>525401627A73</application_data>`.
+This optional DRTV extension adds four SDC bytes. It leaves audio language
+and stream sizes unchanged. Earlier Dream builds only recognise video
+with the two-byte identifier alone. Keep `5254` for unlabelled video.
+
+Select `hevc:qp=36` with x265 enabled in libdrtv or `vvc:qp=38` for VVC.
+HEVC accepts QP 0 through 51 and VVC 0 through 63. Each active video
+field has a 16-byte header. The remaining bytes carry the directory
+and pictures of a two-second interval. Unused capacity is zero-filled.
+
+For 10 kbit/s xHE-AAC in the Mode E example, set `audio_coding` to 3,
+`sbr` to 0, `sampling_rate` to 48000 and `audio_mode` to 0. Set audio
+`bytes_per_frame` to 140 and video `bytes_per_frame` to 1390.
+For 48 kHz xHE-AAC, libdrtv marks the video header with the audio sample
+position derived from the first audio superframe of each interval. Use a
+DRTV 001 V0.7.0 receiver for this video. The DRM audio framing is unchanged.
+WSCS sends the USAC configuration in SDC type 9 and splits each 280-byte
+audio superframe across two logical frames. The 11.2 kbit/s allocation
+includes the variable border directory, CRCs and padding. Access units
+can span superframes. Only leading decoded priming samples shift the
+audio timeline.
+
+Set `DRTV_SIZE` (default 512x288), `DRTV_FPS` (8, 10, 12.5, 15, 25 or 30,
+default 15) and `DRTV_CHANNELS` (1 or 2, matching the audio encoder) on the
+capture command. The sample aspect defaults to 1:1. Set `DRTV_DAR` to
+`4:3` or `16:9` for anamorphic SD. The capture filter preserves the source
+display ratio with padding and passes the sample geometry through NUT.
+
+```sh
+DRTV_SIZE=720x576 DRTV_FPS=25 DRTV_DAR=16:9 examples/drtv-capture file programme.mkv | \
+  DRTV_BUFFER_SECONDS=10 mdigen/mdigen-drtv examples/drtv.conf
+```
+
+For 480p30 use `DRTV_SIZE=720x480 DRTV_FPS=30`. Use progressive input.
+The raster remains fixed. The encoder adjusts quality and cadence per two-second
+sequence. Moving SD content can require a higher initial QP or a lower rate.
+
+Set `DRTV_BUFFER_SECONDS` on **mdigen-drtv** to an even value from 0 through
+60. HEVC defaults to zero extra seconds and VVC to ten, giving nominal
+programme delays of six and sixteen seconds respectively. Audio and video
+move together. A buffer covers temporary stalls. The encoder still needs
+to sustain one sequence every two seconds on average. At 480p30 or 576p25
+each pending raw interval uses about 30 MiB. The ten-second reserve allows
+six waiting intervals. FDK reports its own encoder delay.
+A missed video deadline sends zero-filled video fields until the next complete IDR.
+Audio gaps become silence. On clean input EOF the mux drains buffered
+media and continues with zero-filled video fields and silence. Restart the pipeline
+to reconnect. A finite producer ending UDP causes Dream TX to time out.
+
+Run `python3 tests/drtv-live.py "$DREAM"` for a 12-second local test with
+a generated colour field and tone. It checks MDI, synchronous fragment offsets and
+interval CRCs, video sequence starts, live I/Q demodulation and audio onset.
+
+Run `python3 tests/drtv-live.py "$DREAM" --libras` to verify the extended
+SDC descriptor and its reception by a sign-language-aware Dream build.
+Run `python3 tests/drtv-live.py "$DREAM" --xhe` to exercise compact HEVC
+and xHE-AAC. This also checks the USAC frame border directory and the
+header and access unit CRCs across superframe boundaries.
+
+Run `python3 tests/drtv-live.py "$DREAM" --sd` for a 22-second 480p30
+loopback with a ten-second reserve and a three-second capture pause. It
+checks the 16:9 signalling at the WSCS input, video sequence starts, audio
+onset and the absence of reported late encodes, overflows or missing PCM.
+
+## Live Diveemo
+
+Build `mdigen-drtv` as [above](#live-drtv-audio-and-video) with libdrtv
+0.4.2 or later, `-DDRTV_DIVEEMO=ON` and libavcodec with libx264 and AAC.
+The [candidate profile](https://github.com/rafael2k/DRTV/blob/main/docs/diveemo.md#live-transmission)
+carries AVC and AAC-LC together in one synchronous stream. This requires
+a receiver that understands the combined format. Historical receiver
+compatibility remains unverified.
+
+Run from the WSCS root. The [example](examples/services-diveemo-live.xml)
+writes `dump.mdi` in the current directory. Choose an unused destination
+before starting.
+
+```sh
+DRTV_PROFILE=diveemo examples/drtv-capture camera /dev/video0 default |
+    mdigen/mdigen-drtv examples/diveemo.conf
+```
+
+Replace `camera /dev/video0 default` with `file programme.mkv` to loop a
+file, `stream URL` for live network input, or `once programme.mkv` to
+send the file once and continue with idle fields. The helper supplies
+176 × 144 pictures at 8 fps for 4:3 display and 24 kHz mono PCM.
+libdrtv encodes both tracks, assigns timestamps and packs the combined
+access units into 2,749 bytes every 400 ms. The initial delay is four
+seconds. Set `DRTV_BUFFER_SECONDS` on the mdigen side to add an even
+number of seconds between 0 and 60.
+
+For an automated Mode A and Mode E test run
+
+```sh
+python3 -B tests/diveemo-live.py /path/to/DRTV --dream /path/to/dream
+```
+
+Omit `--dream /path/to/dream` to skip the Mode A waveform loopback.
+The test uses the independent Python reader in the DRTV checkout and
+FFmpeg to decode both elementary streams. No radio hardware is required.
+
+## Diveemo lab replay
+
+The [Mode A example](examples/services-diveemo.xml) uses a single synchronous
+data service with FAC value 27 and DRM application identifier `5456` (ASCII
+`TV`). The remaining application bytes describe the AVC and AAC-LC streams.
+The example follows the [candidate Diveemo profile](https://github.com/rafael2k/DRTV/blob/main/docs/diveemo.md#wire-assumptions).
+Historical receiver compatibility and public assignment remain unverified.
+
+Build the ordinary `mdigen` and supply the [synthetic reference multiplex](https://github.com/rafael2k/DRTV/blob/main/vectors/diveemo-lab.mdi).
+From the WSCS root run
+
+```sh
+python3 -B tests/diveemo.py /path/to/DRTV/vectors/diveemo-lab.mdi
+```
+
+The test extracts 51 complete 2,749-byte fields, passes them through the
+File encoder, then compares the FAC, SDC, stream allocation and payload
+of every frame. It runs offline. The live DRTV encoder uses `5254` (`RT`)
+and a separate native audio stream. Exchanging the two identifiers cannot
+convert one payload format into the other.
 
 ## Memory errors and leaks
 

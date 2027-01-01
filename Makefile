@@ -102,3 +102,7 @@ $(CLEANDIRS):
 .PHONY: check-fdk-reconfigure
 check-fdk-reconfigure: build-mdigen
 	$(MAKE) -C mdigen check-fdk-reconfigure
+
+.PHONY: drtv
+drtv: build-common build-sdc build-sdixml build-RSLib build-dcp $(FDK_STAMP)
+	$(MAKE) -C mdigen mdigen-drtv

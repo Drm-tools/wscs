@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Emit one normalized timestamped A/V feed on stdout. No shell evaluation of URLs.
+set -eu
+usage() {
+    echo "Usage: $0 file PATH | once PATH | stream URL | camera VIDEO_DEVICE ALSA_DEVICE" >&2
+    exit 2
+}
+case "${1:-}" in
+    file)
+        [[ $# == 2 ]] || usage
+        input=(-re -stream_loop -1 -i "$2")
+        audio=0:a:0 ;;
+    once)
+        [[ $# == 2 ]] || usage
+        input=(-re -i "$2")
+        audio=0:a:0 ;;
+    stream)
+        [[ $# == 2 ]] || usage
+        input=(-i "$2")
+        audio=0:a:0 ;;
+    camera)
+        [[ $# == 3 ]] || usage
+        # Both capture devices use the host clock. Keep their start offset.
+        input=(-thread_queue_size 32 -use_wallclock_as_timestamps 1 -f v4l2 -i "$2"
+               -thread_queue_size 512 -isync 0 -use_wallclock_as_timestamps 1 -f alsa -i "$3")
+        audio=1:a:0 ;;
+    *) usage ;;
+esac
+rate=48000
+if [[ ${DRTV_PROFILE:-drtv} == diveemo ]]; then
+    DRTV_SIZE=176x144 DRTV_DAR=4:3 DRTV_FPS=8 DRTV_CHANNELS=1
+    rate=24000
+fi
+size=${DRTV_SIZE:-512x288}
+fps=${DRTV_FPS:-15}
+channels=${DRTV_CHANNELS:-1}
+[[ $size =~ ^([1-9][0-9]{1,2})x([1-9][0-9]{1,2})$ ]] || usage
+w=${BASH_REMATCH[1]}
+h=${BASH_REMATCH[2]}
+(( w >= 64 && w <= 960 && h >= 64 && h <= 576 && w%2 == 0 && h%2 == 0 )) || usage
+[[ $fps =~ ^(8|10|12\.5|15|25|30)$ && $channels =~ ^[12]$ ]] || usage
+# Fit the source display aspect inside the intended display area. The
+# output sample aspect then maps that area onto the encoded raster.
+case "${DRTV_DAR:-}" in
+    '') sar=1 ;;
+    4:3) sar="$((4*h))/$((3*w))" ;;
+    16:9) sar="$((16*h))/$((9*w))" ;;
+    *) usage ;;
+esac
+vf="fps=$fps:start_time=0,scale=w='min($w,max(2,trunc($h*dar/($sar)/2)*2))':h='min($h,max(2,trunc($w*($sar)/dar/2)*2))',pad=$w:$h:(ow-iw)/2:(oh-ih)/2,setsar=sar=$sar:max=65535"
+exec ffmpeg -nostdin -v error "${input[@]}" -map 0:v:0 -map "$audio" \
+    -vf "$vf" -pix_fmt yuv420p -c:v rawvideo \
+    -af "aresample=$rate:async=1000:first_pts=0" -ac "$channels" -c:a pcm_s16le \
+    -f nut pipe:1

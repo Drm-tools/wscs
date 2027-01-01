@@ -42,6 +42,7 @@
 
 # build output
 mdigen/mdigen
+mdigen/mdigen-drtv
 dcp/dcpjoin
 dcp/test
 sdixml/test
